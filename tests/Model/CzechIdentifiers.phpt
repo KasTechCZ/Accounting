@@ -1,6 +1,6 @@
 <?php declare(strict_types=1);
 
-use App\Model\Company\CzechIdentifiers;
+use App\Model\Common\CzechIdentifiers;
 use Tester\Assert;
 
 require __DIR__ . '/../bootstrap.php';

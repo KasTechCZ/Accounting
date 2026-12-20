@@ -2,6 +2,7 @@
 
 namespace App\Model\Company;
 
+use App\Model\Common\SubjectNormalizer;
 use Nette;
 use Nette\Database\Table\ActiveRow;
 use Nette\Database\Table\Selection;
@@ -15,12 +16,18 @@ final class CompanyFacade
 	public const RoleOwner = 'owner';
 	public const RoleMember = 'member';
 
+	public const Roles = [
+		self::RoleOwner => 'Vlastník',
+		self::RoleMember => 'Člen',
+	];
+
 	/** Editable columns of table companies */
 	private const Columns = [
 		'name', 'ico', 'dic', 'vat_payer', 'registry_record',
 		'street', 'city', 'zip', 'country',
 		'email', 'phone', 'web',
 		'bank_account', 'iban', 'swift',
+		'invoice_due_days',
 	];
 
 
@@ -83,39 +90,147 @@ final class CompanyFacade
 	}
 
 
+	public function getRole(int $companyId, int $userId): ?string
+	{
+		$role = $this->database->table('company_users')
+			->where('company_id', $companyId)
+			->where('user_id', $userId)
+			->fetchField('role');
+		return is_string($role) ? $role : null;
+	}
+
+
+	/** @return list<array{id: int, name: string, email: string, role: string}> */
+	public function findMembers(int $companyId): array
+	{
+		$members = [];
+		$rows = $this->database->query('
+			SELECT u.id, u.name, u.email, cu.role
+			FROM company_users cu
+			JOIN users u ON u.id = cu.user_id
+			WHERE cu.company_id = ?
+			ORDER BY cu.role = ? DESC, u.name
+		', $companyId, self::RoleOwner);
+		foreach ($rows as $row) {
+			$members[] = [
+				'id' => (int) $row['id'],
+				'name' => (string) $row['name'],
+				'email' => (string) $row['email'],
+				'role' => (string) $row['role'],
+			];
+		}
+		return $members;
+	}
+
+
+	/** Adds an already registered user (by e-mail); only owners may do it. */
+	public function addMember(int $companyId, int $actingUserId, string $email, string $role): void
+	{
+		$this->assertOwner($companyId, $actingUserId);
+		self::assertRole($role);
+
+		$user = $this->database->table('users')
+			->where('email', mb_strtolower(trim($email)))
+			->fetch()
+			?? throw new CompanyMemberException('Uživatel s tímto e-mailem není registrovaný.');
+
+		if ($this->getRole($companyId, (int) $user['id']) !== null) {
+			throw new CompanyMemberException('Uživatel už ke společnosti přiřazený je.');
+		}
+
+		$this->database->table('company_users')->insert([
+			'company_id' => $companyId,
+			'user_id' => (int) $user['id'],
+			'role' => $role,
+		]);
+	}
+
+
+	public function setMemberRole(int $companyId, int $actingUserId, int $userId, string $role): void
+	{
+		$this->assertOwner($companyId, $actingUserId);
+		self::assertRole($role);
+		$this->database->transaction(function () use ($companyId, $userId, $role): void {
+			$current = $this->lockMembership($companyId, $userId);
+			if ($current === self::RoleOwner && $role !== self::RoleOwner) {
+				$this->assertNotLastOwner($companyId);
+			}
+			$this->membership($companyId, $userId)->update(['role' => $role]);
+		});
+	}
+
+
+	/** Owners remove anyone; any member may remove themselves (leave). */
+	public function removeMember(int $companyId, int $actingUserId, int $userId): void
+	{
+		if ($actingUserId !== $userId) {
+			$this->assertOwner($companyId, $actingUserId);
+		}
+		$this->database->transaction(function () use ($companyId, $userId): void {
+			if ($this->lockMembership($companyId, $userId) === self::RoleOwner) {
+				$this->assertNotLastOwner($companyId);
+			}
+			$this->membership($companyId, $userId)->delete();
+		});
+	}
+
+
+	private function assertOwner(int $companyId, int $userId): void
+	{
+		if ($this->getRole($companyId, $userId) !== self::RoleOwner) {
+			throw new CompanyMemberException('Uživatele mohou spravovat jen vlastníci společnosti.');
+		}
+	}
+
+
+	private static function assertRole(string $role): void
+	{
+		if (!isset(self::Roles[$role])) {
+			throw new CompanyMemberException('Neplatná role.');
+		}
+	}
+
+
+	/** Locks all owner rows so two owners cannot demote each other at once. */
+	private function lockMembership(int $companyId, int $userId): string
+	{
+		$this->database->query('SELECT user_id FROM company_users WHERE company_id = ? AND role = ? FOR UPDATE', $companyId, self::RoleOwner);
+		return $this->getRole($companyId, $userId)
+			?? throw new CompanyMemberException('Uživatel ke společnosti není přiřazený.');
+	}
+
+
+	private function assertNotLastOwner(int $companyId): void
+	{
+		$owners = $this->database->table('company_users')
+			->where('company_id', $companyId)
+			->where('role', self::RoleOwner)
+			->count('*');
+		if ($owners <= 1) {
+			throw new CompanyMemberException('Společnost musí mít alespoň jednoho vlastníka.');
+		}
+	}
+
+
+	/** @return Selection<ActiveRow> */
+	private function membership(int $companyId, int $userId): Selection
+	{
+		return $this->database->table('company_users')
+			->where('company_id', $companyId)
+			->where('user_id', $userId);
+	}
+
+
 	/**
 	 * @param array<string, mixed> $data
 	 * @return array<string, mixed>
 	 */
 	private function normalize(array $data): array
 	{
-		$data = array_intersect_key($data, array_flip(self::Columns));
-		foreach ($data as $key => $value) {
-			if (is_string($value)) {
-				$value = trim($value);
-				$data[$key] = $value === '' ? null : $value;
-			}
+		$data = SubjectNormalizer::normalize(array_intersect_key($data, array_flip(self::Columns)));
+		if (isset($data['invoice_due_days'])) {
+			$data['invoice_due_days'] = (int) $data['invoice_due_days'];
 		}
-
-		if (isset($data['ico'])) {
-			$data['ico'] = CzechIdentifiers::normalizeIco($data['ico']);
-		}
-		if (isset($data['dic'])) {
-			$data['dic'] = CzechIdentifiers::normalizeDic($data['dic']);
-		}
-		if (isset($data['zip']) && ($data['country'] ?? 'CZ') === 'CZ') {
-			$data['zip'] = CzechIdentifiers::normalizeZip($data['zip']);
-		}
-		if (isset($data['iban'])) {
-			$data['iban'] = CzechIdentifiers::normalizeIban($data['iban']);
-		}
-		if (isset($data['swift'])) {
-			$data['swift'] = strtoupper($data['swift']);
-		}
-		if (array_key_exists('vat_payer', $data)) {
-			$data['vat_payer'] = (bool) $data['vat_payer'];
-		}
-
 		return $data;
 	}
 }

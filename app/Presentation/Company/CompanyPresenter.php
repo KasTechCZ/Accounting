@@ -2,11 +2,12 @@
 
 namespace App\Presentation\Company;
 
-use App\Model\Company\CzechIdentifiers;
+use App\Model\Company\CompanyFacade;
+use App\Model\Company\CompanyMemberException;
 use App\Presentation\Accessory\SecuredPresenter;
+use App\Presentation\Accessory\SubjectFormFields;
 use Nette\Application\UI\Form;
 use Nette\Database\Table\ActiveRow;
-use Nette\Forms\Controls\BaseControl;
 
 
 /**
@@ -14,21 +15,13 @@ use Nette\Forms\Controls\BaseControl;
  */
 final class CompanyPresenter extends SecuredPresenter
 {
-	public const Countries = [
-		'CZ' => 'Česko',
-		'SK' => 'Slovensko',
-		'AT' => 'Rakousko',
-		'DE' => 'Německo',
-		'PL' => 'Polsko',
-	];
-
 	private ?ActiveRow $company = null;
 
 
 	public function renderDefault(): void
 	{
 		$this->template->companies = $this->companyFacade->findByUser($this->getUserId());
-		$this->template->countries = self::Countries;
+		$this->template->countries = SubjectFormFields::Countries;
 	}
 
 
@@ -43,7 +36,56 @@ final class CompanyPresenter extends SecuredPresenter
 
 	public function renderEdit(): void
 	{
+		$companyId = $this->getCompanyId();
 		$this->template->company = $this->company;
+		$this->template->members = $this->companyFacade->findMembers($companyId);
+		$this->template->roles = CompanyFacade::Roles;
+		$this->template->isOwner = $this->companyFacade->getRole($companyId, $this->getUserId()) === CompanyFacade::RoleOwner;
+		$this->template->userId = $this->getUserId();
+	}
+
+
+	public function handleSetRole(int $userId, string $role): void
+	{
+		$this->changeMembers(
+			fn() => $this->companyFacade->setMemberRole($this->getCompanyId(), $this->getUserId(), $userId, $role),
+			'Role uživatele byla změněna.',
+		);
+	}
+
+
+	public function handleRemoveMember(int $userId): void
+	{
+		$leaving = $userId === $this->getUserId();
+		$this->changeMembers(
+			fn() => $this->companyFacade->removeMember($this->getCompanyId(), $this->getUserId(), $userId),
+			$leaving ? 'Odešli jste ze společnosti.' : 'Uživatel byl ze společnosti odebrán.',
+			$leaving,
+		);
+	}
+
+
+	protected function createComponentMemberForm(): Form
+	{
+		$form = new Form;
+		$form->addEmail('email', 'E-mail uživatele')
+			->setRequired('Zadejte e-mail uživatele.')
+			->setHtmlAttribute('placeholder', 'kolega@firma.cz');
+		$form->addSelect('role', 'Role', CompanyFacade::Roles)
+			->setDefaultValue(CompanyFacade::RoleMember);
+		$form->addSubmit('send', 'Přidat uživatele');
+
+		$form->onSuccess[] = function (Form $form, \stdClass $data): void {
+			try {
+				$this->companyFacade->addMember($this->getCompanyId(), $this->getUserId(), (string) $data->email, (string) $data->role);
+			} catch (CompanyMemberException $e) {
+				$form['email']->addError($e->getMessage());
+				return;
+			}
+			$this->flashMessage('Uživatel byl přidán ke společnosti.', 'success');
+			$this->redirect('this');
+		};
+		return $form;
 	}
 
 
@@ -52,97 +94,53 @@ final class CompanyPresenter extends SecuredPresenter
 		$form = new Form;
 
 		$form->addGroup('Základní údaje');
-		$form->addText('name', 'Název / obchodní firma')
-			->setRequired('Zadejte název společnosti.')
-			->addRule($form::MaxLength, null, 255);
-
-		$form->addText('ico', 'IČO')
-			->setHtmlAttribute('inputmode', 'numeric')
-			->setMaxLength(10)
-			->addCondition($form::Filled)
-				->addRule(
-					fn(BaseControl $c): bool => CzechIdentifiers::isValidIco((string) $c->getValue()),
-					'IČO není platné (8 číslic se správným kontrolním součtem).',
-				);
-
-		$vatPayer = $form->addCheckbox('vat_payer', 'Plátce DPH');
-
-		$form->addText('dic', 'DIČ')
-			->setHtmlAttribute('placeholder', 'CZ12345678')
-			->setMaxLength(15)
-			->addCondition($form::Filled)
-				->addRule(
-					fn(BaseControl $c): bool => CzechIdentifiers::isValidDic((string) $c->getValue()),
-					'DIČ není platné (např. CZ12345678).',
-				)
-			->endCondition()
-			->addConditionOn($vatPayer, $form::Equal, true)
-				->setRequired('Plátce DPH musí mít vyplněné DIČ.');
-
+		SubjectFormFields::addName($form);
+		SubjectFormFields::addIdentification($form);
 		$form->addText('registry_record', 'Spisová značka')
 			->setHtmlAttribute('placeholder', 'C 12345 vedená u Městského soudu v Praze')
 			->addRule($form::MaxLength, null, 255);
 
 		$form->addGroup('Sídlo');
-		$form->addText('street', 'Ulice a číslo')
-			->setRequired('Zadejte ulici a číslo.')
-			->addRule($form::MaxLength, null, 255);
-
-		$form->addText('city', 'Obec')
-			->setRequired('Zadejte obec.')
-			->addRule($form::MaxLength, null, 255);
-
-		$country = $form->addSelect('country', 'Stát', self::Countries)
-			->setDefaultValue('CZ');
-
-		$form->addText('zip', 'PSČ')
-			->setRequired('Zadejte PSČ.')
-			->setMaxLength(10)
-			->addConditionOn($country, $form::Equal, 'CZ')
-				->addRule(
-					fn(BaseControl $c): bool => CzechIdentifiers::isValidCzechZip((string) $c->getValue()),
-					'PSČ musí mít 5 číslic (např. 110 00).',
-				);
+		SubjectFormFields::addAddress($form);
 
 		$form->addGroup('Kontakt');
-		$form->addEmail('email', 'E-mail')
-			->addRule($form::MaxLength, null, 255);
-		$form->addText('phone', 'Telefon')
-			->setHtmlType('tel')
-			->addRule($form::MaxLength, null, 50);
-		$form->addText('web', 'Web')
-			->setHtmlAttribute('placeholder', 'https://')
-			->addCondition($form::Filled)
-				->addRule($form::URL, 'Zadejte platnou adresu webu.');
+		SubjectFormFields::addEmailAndPhone($form);
+		SubjectFormFields::addWeb($form);
 
 		$form->addGroup('Bankovní spojení');
-		$form->addText('bank_account', 'Číslo účtu')
-			->setHtmlAttribute('placeholder', '123456-1234567890/0100')
-			->addCondition($form::Filled)
-				->addRule(
-					fn(BaseControl $c): bool => CzechIdentifiers::isValidBankAccount((string) $c->getValue()),
-					'Číslo účtu není platné (formát [předčíslí-]číslo/kód banky).',
-				);
-		$form->addText('iban', 'IBAN')
-			->setMaxLength(42)
-			->addCondition($form::Filled)
-				->addRule(
-					fn(BaseControl $c): bool => CzechIdentifiers::isValidIban((string) $c->getValue()),
-					'IBAN není platný.',
-				);
-		$form->addText('swift', 'SWIFT / BIC')
-			->setMaxLength(11)
-			->addCondition($form::Filled)
-				->addRule(
-					fn(BaseControl $c): bool => CzechIdentifiers::isValidSwift((string) $c->getValue()),
-					'SWIFT/BIC není platný.',
-				);
+		SubjectFormFields::addBankAccount($form);
+
+		$form->addGroup('Fakturace');
+		$form->addInteger('invoice_due_days', 'Výchozí splatnost faktur (dní)')
+			->setDefaultValue(14)
+			->setRequired('Zadejte výchozí splatnost.')
+			->addRule($form::Range, 'Splatnost musí být 0–365 dní.', [0, 365]);
 
 		$form->setCurrentGroup(null);
 		$form->addSubmit('send', 'Uložit');
 
 		$form->onSuccess[] = $this->companyFormSucceeded(...);
 		return $form;
+	}
+
+
+	/** @param \Closure(): void $action */
+	private function changeMembers(\Closure $action, string $message, bool $leaving = false): void
+	{
+		try {
+			$action();
+			$this->flashMessage($message, 'success');
+		} catch (CompanyMemberException $e) {
+			$this->flashMessage($e->getMessage(), 'error');
+			$leaving = false;
+		}
+		$leaving ? $this->redirect('default') : $this->redirect('this');
+	}
+
+
+	private function getCompanyId(): int
+	{
+		return $this->company ? (int) $this->company['id'] : $this->error();
 	}
 
 

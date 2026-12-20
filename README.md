@@ -35,7 +35,18 @@ docker compose down -v                   # smaže i data DB
   - zaručí existenci aktuální společnosti (jinak přesměruje na její vytvoření),
   - v `$this->company` / `getCompanyId()` je aktuální společnost – **všechny dotazy filtrujte podle `company_id`**,
   - po přepnutí společnosti se přesměruje na `default` akci modulu.
-- Tabulky modulů mají sloupec `company_id` s FK na `companies(id)` `ON DELETE CASCADE`.
+- Tabulky modulů mají sloupec `company_id` s FK na `companies(id)` `ON DELETE CASCADE`; facade modulu bere `companyId` v každé metodě (vzor: `CustomerFacade`).
+- **Faktury**: číslo `RRRRNNNN` v rámci společnosti a roku (= variabilní symbol); údaje dodavatele a odběratele se při uložení kopírují do faktury (JSON), pozdější změny zákazníka fakturu nezmění. Částky se počítají v haléřích (`InvoiceCalculator`), DPH ze součtu základů po sazbách (21 / 12 / 0 %). Neplátce DPH vystavuje fakturu bez DPH.
+- Sdílené části „subjektů“ (společnost, zákazník, …): formulářová pole `SubjectFormFields`, normalizace dat `SubjectNormalizer`, validace `CzechIdentifiers`.
+
+### Moduly
+
+| Modul | URL | Poznámka |
+|-------|-----|----------|
+| Přehled | `/` | aktuální společnost, neuhrazené / po splatnosti, poslední faktury |
+| Faktury | `/faktury` | vystavení, úprava (jen neuhrazené), kopie, úhrada, storno, tisk / PDF, QR platba |
+| Zákazníci | `/zakaznici` | fakturační údaje, dodací adresa, výchozí splatnost; hledání, archivace (nemazat – budou na ně odkazovat faktury) |
+| Společnosti | `/spolecnosti` | správa společností uživatele (napříč všemi) |
 
 ## Databázové migrace
 
