@@ -29,6 +29,10 @@ Require all granted
 	RewriteCond %{REQUEST_FILENAME} !-f
 	RewriteRule \.(pdf|js|mjs|ico|gif|jpg|jpeg|png|webp|avif|svg|css|rar|zip|7z|tar\.gz|map|eot|ttf|otf|woff|woff2)$ - [L]
 
+	# Pass the Authorization header to PHP under FastCGI/CGI (MCP bearer token)
+	RewriteCond %{HTTP:Authorization} .
+	RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
 	# Front controller pattern - all requests are routed through index.php
 	RewriteCond %{REQUEST_FILENAME} !-f
 	RewriteCond %{REQUEST_FILENAME} !-d
