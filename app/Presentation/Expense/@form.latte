@@ -1,0 +1,106 @@
+{* Shared expense form (add + edit); JS: www/js/expense-form.js *}
+{define expenseForm, bool $vatPayer, array $suppliers, $expense = null}
+<form n:name=expenseForm class="items-form expense-form" data-vat-payer="{$vatPayer ? 1 : 0}" data-suppliers="{json_encode($suppliers)}" data-extract-url="{link extract}">
+	<ul class="errors" n:ifcontent>
+		<li n:foreach="$form->getOwnErrors() as $error">{$error}</li>
+	</ul>
+
+	<div class="form-card upload-card">
+		<div class="field">
+			{label upload /}
+			<p n:if="$expense?->attachment" class="attachment-current">
+				Nahráno: <a n:href="attachment $expense->id" target="_blank">{$expense->attachment_name}</a>
+				· <a n:href="removeAttachment! $expense->id" onclick="return confirm('Odebrat přílohu?')">odebrat</a>
+				<small class="description">Nový soubor stávající nahradí.</small>
+			</p>
+			{input upload}
+			<small class="description">PDF, ISDOC nebo fotka dokladu. Z PDF a ISDOC se údaje vyčtou a vyplní automaticky, obrázek se jen uloží jako příloha.</small>
+			<span class="error" n:ifcontent>{inputError upload}</span>
+		</div>
+		<div class="extract-status" data-extract-status hidden></div>
+	</div>
+
+	<div class="form-card">
+		<h2>Dodavatel a doklad</h2>
+		<div class="grid">
+			<div class="field field-wide">
+				{label supplier_name /}
+				{input supplier_name}
+				<datalist id="suppliers">
+					<option n:foreach="$suppliers as $name => $s" value="{$name}"></option>
+				</datalist>
+				<span class="error" n:ifcontent>{inputError supplier_name}</span>
+			</div>
+			{foreach [supplier_ico, supplier_dic, document_number, variable_symbol, category, order_id] as $name}
+				<div class="field">
+					{label $name /}
+					{input $name}
+					<span class="error" n:ifcontent>{inputError $name}</span>
+				</div>
+			{/foreach}
+			<div class="field field-wide">
+				{label description /}
+				{input description}
+			</div>
+		</div>
+	</div>
+
+	<div class="form-card">
+		<h2>Data a úhrada</h2>
+		<div class="grid">
+			{foreach [issue_date, taxable_date, due_date, payment_method, paid_at] as $name}
+				<div class="field" n:ifset="$form[$name]">
+					{label $name /}
+					{input $name}
+					<small class="description" n:if="$name === paid_at">Prázdné = neuhrazeno</small>
+					<span class="error" n:ifcontent>{inputError $name}</span>
+				</div>
+			{/foreach}
+		</div>
+	</div>
+
+	<div class="form-card">
+		<h2>Částka</h2>
+		{if $vatPayer}
+			<div class="amounts">
+				<div class="amounts-head"><span>Sazba</span><span>Základ</span><span>DPH</span></div>
+				{foreach App\Model\Expense\ExpenseFacade::Rates as $rate => $columns}
+					<div class="amounts-row">
+						<span>{$rate ? $rate . ' %' : 'Osvobozeno / bez DPH'}</span>
+						<span>{input $columns[0]}</span>
+						<span>{if $columns[1]}{input $columns[1]}{/if}</span>
+					</div>
+				{/foreach}
+			</div>
+			<small class="description">DPH se dopočítá ze základu, u účtenek ho můžete přepsat podle dokladu.</small>
+		{else}
+			<div class="grid">
+				<div class="field">
+					{label total /}
+					{input total}
+					<span class="error" n:ifcontent>{inputError total}</span>
+				</div>
+			</div>
+		{/if}
+		<dl class="form-totals">
+			<dt n:if="$vatPayer">Základ</dt><dd n:if="$vatPayer" data-total-base>–</dd>
+			<dt n:if="$vatPayer">DPH</dt><dd n:if="$vatPayer" data-total-vat>–</dd>
+			<dt>Celkem</dt><dd data-total>–</dd>
+		</dl>
+	</div>
+
+	<div class="form-card">
+		<div class="grid">
+			<div class="field field-wide">
+				{label note /}
+				{input note}
+			</div>
+		</div>
+	</div>
+
+	<div class="form-actions">
+		{input send class: button}
+	</div>
+</form>
+<script src="{$basePath}/js/expense-form.js" defer></script>
+{/define}

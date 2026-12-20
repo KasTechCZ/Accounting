@@ -385,3 +385,23 @@ table.list .col-check { width: 1%; padding-right: 0; }
 .order-invoices { margin-bottom: 1.25rem; }
 .invoiced-summary { margin: .5rem 0 0; color: var(--muted); }
 .invoiced-summary strong { color: var(--text); }
+
+/* Expenses */
+.amounts { display: grid; gap: .5rem; max-width: 560px; }
+.amounts-head, .amounts-row { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: .75rem; align-items: center; }
+.amounts-head { font-size: .8125rem; font-weight: 600; color: var(--muted); }
+.attachment-current { margin: 0 0 .5rem; }
+.toolbar .search select { width: auto; }
+.cell-wrap { white-space: normal; max-width: 260px; }
+.upload-card { border-style: dashed; }
+.extract-status { margin-top: .75rem; padding: .6rem .9rem; border-radius: 6px; font-size: .875rem; }
+.extract-status ul { margin: .35rem 0 0; padding-left: 1.1rem; }
+.extract-info { background: var(--info-bg); color: var(--info); }
+.extract-success { background: var(--success-bg); color: var(--success); }
+.extract-warning { background: #fff4e0; color: #9a5b00; }
+input.autofilled, select.autofilled { background: #fffbe6; }
+.profit { display: grid; grid-template-columns: auto auto; justify-content: end; gap: .25rem 1.5rem; margin: 0 0 1.5rem; }
+.profit dt { color: var(--muted); }
+.profit dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.profit dt:last-of-type, .profit dd:last-of-type { font-weight: 700; color: var(--text); }
+.profit dd.negative { color: var(--danger); }

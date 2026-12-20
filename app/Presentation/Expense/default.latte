@@ -1,0 +1,82 @@
+{import '@status.latte'}
+
+{block content}
+<div class="page-header">
+	<h1 n:block=title>Náklady</h1>
+	<a n:href="add" class="button">Nový doklad</a>
+</div>
+
+<div class="cards stats">
+	<a n:href="this filter: unpaid" class="card">
+		<span>Neuhrazeno</span>
+		<strong class="stat">{$stats['unpaidTotal']|money}</strong>
+		<span>{$stats['unpaidCount']} dokladů</span>
+	</a>
+	<a n:href="this filter: overdue" n:class="card, $stats['overdueCount'] ? card-danger">
+		<span>Po splatnosti</span>
+		<strong class="stat">{$stats['overdueTotal']|money}</strong>
+		<span>{$stats['overdueCount']} dokladů</span>
+	</a>
+	<div class="card">
+		<span>Náklady {date('Y')}</span>
+		<strong class="stat">{$stats['yearTotal']|money}</strong>
+		<span>včetně DPH</span>
+	</div>
+</div>
+
+<div class="toolbar">
+	<form n:name=searchForm class="search">
+		<input n:name=q>
+		<select n:name=category onchange="this.form.requestSubmit()"></select>
+		<input n:name=send>
+	</form>
+	<nav class="tabs">
+		<a n:foreach="$filters as $key => $label" n:href="this filter: $key" n:class="$filter === $key ? active">{$label}</a>
+	</nav>
+</div>
+
+{if count($expenses)}
+	<div class="table-wrap">
+		<table class="list">
+			<thead>
+				<tr>
+					<th>Číslo</th>
+					<th>Dodavatel</th>
+					<th>Popis</th>
+					<th>Vystaveno</th>
+					<th class="num">Celkem</th>
+					<th>Stav</th>
+					<th></th>
+				</tr>
+			</thead>
+			<tbody>
+				<tr n:foreach="$expenses as $expense">
+					<td><a n:href="edit $expense->id, q: null, filter: null, category: null">{$expense->number}</a></td>
+					<td>{$expense->supplier_name}<br><small class="muted" n:if="$expense->document_number">{$expense->document_number}</small></td>
+					<td class="cell-wrap">
+						{$expense->description}<br>
+						<small class="muted">{$categories[$expense->category] ?? $expense->category}</small>
+						{if $expense->order_id}<small class="muted">· <a n:href="Order:detail $expense->order_id, q: null, filter: null">{$expense->ref('orders', 'order_id')?->number}</a></small>{/if}
+					</td>
+					<td>{$expense->issue_date|date:'j. n. Y'}<br><small class="muted" n:if="$expense->due_date">splatnost {$expense->due_date|date:'j. n. Y'}</small></td>
+					<td class="num">{$expense->total|money:$expense->currency}</td>
+					<td>{include expenseStatus, expense: $expense}</td>
+					<td class="actions">
+						<a n:if="$expense->attachment" n:href="attachment $expense->id" target="_blank" title="Příloha">📎</a>
+					</td>
+				</tr>
+			</tbody>
+		</table>
+	</div>
+{elseif $q !== '' || $filter !== '' || $category !== ''}
+	<div class="empty">
+		<p>Žádné doklady neodpovídají výběru.</p>
+		<a n:href="this q: '', filter: '', category: ''">Zobrazit všechny</a>
+	</div>
+{else}
+	<div class="empty">
+		<p>Společnost {$company->name} zatím nemá žádné náklady.</p>
+		<a n:href="add" class="button">Přidat první doklad</a>
+	</div>
+{/if}
+{/block}

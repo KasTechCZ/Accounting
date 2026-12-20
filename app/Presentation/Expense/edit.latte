@@ -1,0 +1,21 @@
+{import '@form.latte'}
+{import '@status.latte'}
+
+{block content}
+<p class="breadcrumb"><a n:href="default">Náklady</a> / {$expense->number}</p>
+<div class="page-header">
+	<h1>
+		<span n:block=title>Doklad {$expense->number}</span>
+		{include expenseStatus, expense: $expense}
+	</h1>
+	<div class="actions-bar">
+		<a n:if="$expense->attachment" n:href="attachment $expense->id" target="_blank" class="button button-secondary">Zobrazit přílohu</a>
+		<a n:href="add copyFrom: $expense->id" class="button button-secondary">Kopírovat</a>
+		<a n:if="!$expense->paid_at" n:href="paid! $expense->id" class="button">Uhrazeno</a>
+		<a n:if="$expense->paid_at" n:href="unpaid! $expense->id" class="button button-secondary">Zrušit úhradu</a>
+		<a n:href="delete! $expense->id" class="button button-danger" onclick="return confirm('Opravdu smazat tento doklad i s přílohou?')">Smazat</a>
+	</div>
+</div>
+<p n:if="$expense->paid_at" class="muted">Uhrazeno {$expense->paid_at|date:'j. n. Y'}.</p>
+
+{include expenseForm, vatPayer: (bool) $company->vat_payer, suppliers: $suppliers, expense: $expense}
