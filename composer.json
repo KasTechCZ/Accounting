@@ -1,0 +1,57 @@
+{
+	"name": "kastech/accounting",
+	"description": "Accounting (Nette)",
+	"keywords": [
+		"nette"
+	],
+	"type": "project",
+	"license": [
+		"MIT",
+		"BSD-3-Clause",
+		"GPL-2.0-only",
+		"GPL-3.0-only"
+	],
+	"require": {
+		"php": ">= 8.5",
+		"nette/application": ">=3.3.1",
+		"nette/assets": ">=1.0.8",
+		"nette/bootstrap": ">=3.3.1",
+		"nette/caching": ">=3.4.3",
+		"nette/database": ">=3.2.10",
+		"nette/di": ">=3.2.9",
+		"nette/forms": ">=3.3.2",
+		"nette/http": ">=3.4.3",
+		"nette/mail": ">=4.2.4",
+		"nette/robot-loader": ">=4.1.4",
+		"nette/security": ">=3.2.8",
+		"nette/utils": ">=4.1.6",
+		"latte/latte": ">=3.1.11",
+		"tracy/tracy": ">=2.12.3"
+	},
+	"require-dev": {
+		"nette/tester": ">=2.7",
+		"phpstan/phpstan": ">=2.4",
+		"phpstan/extension-installer": ">=1.4.4",
+		"nette/phpstan-rules": ">=1.0.8",
+		"symfony/thanks": ">=1.4.1"
+	},
+	"autoload": {
+		"psr-4": {
+			"App\\": "app"
+		}
+	},
+	"scripts": {
+		"phpstan": "phpstan analyse",
+		"tester": "tester tests -s"
+	},
+	"minimum-stability": "stable",
+	"config": {
+		"platform": {
+			"php": "8.5.0"
+		},
+		"allow-plugins": {
+			"symfony/thanks": true,
+			"phpstan/extension-installer": true
+		}
+	}
+}
