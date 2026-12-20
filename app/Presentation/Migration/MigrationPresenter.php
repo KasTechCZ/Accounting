@@ -10,7 +10,7 @@ use Nette\Application\Attributes\Requires;
 /**
  * Runs migrations over HTTP (production has FTP only). Called by GitHub Actions after deploy:
  *
- *   curl -X POST -H "X-Migration-Token: <token>" https://example.com/migrate
+ *   curl --data '' -H "X-Migration-Token: <token>" https://example.com/migrate
  *
  * Disabled (404) unless parameter migration.token is set in config/local.neon.
  */
