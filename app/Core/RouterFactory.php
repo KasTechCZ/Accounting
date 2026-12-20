@@ -14,6 +14,7 @@ final class RouterFactory
 	{
 		$router = new RouteList;
 		$router->addRoute('migrate', 'Migration:default');
+		$router->addRoute('mcp', 'Mcp:default');
 		$router->addRoute('prihlaseni', 'Sign:in');
 		$router->addRoute('registrace', 'Sign:up');
 		$router->addRoute('odhlaseni', 'Sign:out');
