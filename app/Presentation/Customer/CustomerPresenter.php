@@ -85,6 +85,7 @@ final class CustomerPresenter extends CompanyScopedPresenter
 	protected function createComponentCustomerForm(): Form
 	{
 		$form = new Form;
+		$form->setHtmlAttribute('data-ares-url', $this->link(':Ares:'));
 
 		$form->addGroup('Fakturační údaje');
 		SubjectFormFields::addName($form, 'Název / jméno');
