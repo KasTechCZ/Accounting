@@ -1,0 +1,17 @@
+{import '@form.latte'}
+
+{block content}
+<p class="breadcrumb"><a n:href="default">Objednávky</a></p>
+<div class="page-header">
+	<h1 n:block=title>Nová objednávka</h1>
+	<span class="muted">Bude mít číslo {$nextNumber}</span>
+</div>
+
+{if $hasCustomers}
+	{include orderForm, vatPayer: (bool) $company->vat_payer}
+{else}
+	<div class="empty">
+		<p>Pro založení objednávky nejdříve přidejte zákazníka.</p>
+		<a n:href="Customer:add" class="button">Přidat zákazníka</a>
+	</div>
+{/if}

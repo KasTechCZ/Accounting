@@ -1,6 +1,6 @@
-// Invoice form: add/remove item rows and live totals. The server recalculates everything on save.
+// Invoice and order forms: add/remove item rows and live totals. The server recalculates everything on save.
 (function () {
-	const form = document.querySelector('form.invoice-form');
+	const form = document.querySelector('form.items-form');
 	if (!form) {
 		return;
 	}
