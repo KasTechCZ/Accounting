@@ -28,6 +28,25 @@ final class CompanyFacade
 		'email', 'phone', 'web',
 		'bank_account', 'iban', 'swift',
 		'invoice_due_days',
+		'legal_form', 'vat_period', 'tax_office', 'tax_workplace', 'nace', 'flat_expenses',
+	];
+
+	public const LegalForms = [
+		'company' => 'Právnická osoba (s.r.o., a.s., …)',
+		'person' => 'Fyzická osoba podnikající (OSVČ)',
+	];
+
+	public const VatPeriods = [
+		'month' => 'Měsíčně',
+		'quarter' => 'Čtvrtletně',
+	];
+
+	/** OSVČ flat-rate expenses (paušální výdaje): percent => label */
+	public const FlatExpenses = [
+		60 => '60 % – živnosti ostatní',
+		80 => '80 % – řemeslné živnosti, zemědělství',
+		40 => '40 % – svobodná povolání, ostatní §7',
+		30 => '30 % – pronájem obchodního majetku',
 	];
 
 
@@ -230,6 +249,24 @@ final class CompanyFacade
 		$data = SubjectNormalizer::normalize(array_intersect_key($data, array_flip(self::Columns)));
 		if (isset($data['invoice_due_days'])) {
 			$data['invoice_due_days'] = (int) $data['invoice_due_days'];
+		}
+		if (array_key_exists('legal_form', $data)) {
+			$data['legal_form'] = isset(self::LegalForms[(string) $data['legal_form']]) ? $data['legal_form'] : 'company';
+			$data['flat_expenses'] = $data['legal_form'] === 'person' && isset(self::FlatExpenses[(int) ($data['flat_expenses'] ?? 0)])
+				? (int) $data['flat_expenses']
+				: null;
+		}
+		if (array_key_exists('vat_period', $data)) {
+			$data['vat_period'] = isset(self::VatPeriods[(string) $data['vat_period']]) ? $data['vat_period'] : 'month';
+		}
+		foreach (['tax_office', 'tax_workplace'] as $code) {
+			if (array_key_exists($code, $data)) {
+				$data[$code] = is_numeric($data[$code]) ? (int) $data[$code] : null;
+			}
+		}
+		if (array_key_exists('nace', $data)) {
+			$nace = preg_replace('~\D~', '', (string) $data['nace']);
+			$data['nace'] = $nace !== '' ? $nace : null;
 		}
 		return $data;
 	}

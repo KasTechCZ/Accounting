@@ -40,6 +40,8 @@ docker compose down -v                   # smaže i data DB
 - **Náklad ↔ objednávka** je N:1 (`expenses.order_id`): náklad patří nejvýš k jedné objednávce; detail objednávky ukazuje její náklady a zisk (vyfakturováno bez DPH − náklady bez DPH).
 - **Náklady – vyčtení dokladu**: po výběru souboru se údaje vyplní samy: ISDOC (samostatný i vložený v PDF) → textová vrstva PDF (heuristiky, vlastní IČO/DIČ se přeskočí) → název dodavatele z ARES podle IČO. Obrázky se jen uloží jako příloha.
 - **Náklady**: interní číslo `NRRRRNNNN`; přílohy se ukládají do `storage/expenses/<company>/` mimo veřejný web (`.htaccess` deny, deploy je nepřepisuje) a stahují se přes presenter s kontrolou společnosti.
+- **Daně**: období podle DUZP (bez něj data vystavení), stornované faktury se nepočítají. KH: doklady nad 10 000 Kč s českým DIČ jednotlivě (A.4/B.2), jinak souhrnně; PO podává KH měsíčně i při čtvrtletním DPH. XML (`App\Model\Tax\EpoXml`, verze formulářů v konstantách) je potřeba ověřit importem v EPO. Daň z příjmů je odhad (bez odpisů, slev, pojištění).
+- **PDF faktur** generuje server (dompdf, `Invoice/pdf.latte` – tabulkový layout, font DejaVu Sans); ZIP exportu se streamuje (`zipstream-php`, nepotřebuje `ext-zip`).
 - **Faktury**: číslo `RRRRNNNN` v rámci společnosti a roku (= variabilní symbol); údaje dodavatele a odběratele se při uložení kopírují do faktury (JSON), pozdější změny zákazníka fakturu nezmění. Částky se počítají v haléřích (`InvoiceCalculator`), DPH ze součtu základů po sazbách (21 / 12 / 0 %). Neplátce DPH vystavuje fakturu bez DPH.
 - Sdílené části „subjektů“ (společnost, zákazník, …): formulářová pole `SubjectFormFields`, normalizace dat `SubjectNormalizer`, validace `CzechIdentifiers`.
 
@@ -52,6 +54,8 @@ docker compose down -v                   # smaže i data DB
 | Náklady | `/naklady` | přijaté faktury a účtenky: dodavatel, kategorie, částky po sazbách DPH (u neplátce jen celkem), splatnost, úhrada, příloha (PDF / obrázek) |
 | Faktury | `/faktury` | vystavení, úprava (jen neuhrazené), kopie, úhrada, storno, tisk / PDF, QR platba |
 | Můj profil | `/profil` (odkaz = jméno v hlavičce) | jméno, e-mail (změna vyžaduje současné heslo), změna hesla – odhlásí ostatní zařízení; přehled mých společností a rolí |
+| Export | odkazy pod seznamem faktur a nákladů | za „vše“ nebo rok (jen roky s doklady, podle DUZP / data vystavení): CSV, nebo ZIP s CSV a doklady (faktury v PDF, přílohy nákladů) |
+| Daně | `/dane` | DPH po obdobích (měsíc / čtvrtletí dle nastavení společnosti): přehled řádků přiznání, XML přiznání k DPH (DPHDP3) a kontrolního hlášení (DPHKH1) pro EPO; roční podklad k dani z příjmů (PO podle DUZP, OSVČ podle úhrad, paušální výdaje) |
 | Zákazníci | `/zakaznici` | fakturační údaje, dodací adresa, výchozí splatnost; hledání, archivace (nemazat – budou na ně odkazovat faktury) |
 | Společnosti | `/spolecnosti` | správa společností uživatele (napříč všemi) |
 
