@@ -17,11 +17,21 @@ class Bootstrap
 		$this->rootDir = dirname(__DIR__);
 		$this->configurator = new Configurator;
 		$this->configurator->setTempDirectory($this->rootDir . '/temp');
+		Nette\Utils\FileSystem::createDir($this->rootDir . '/temp/sessions');
 	}
 
 
 	public function bootWebApplication(): Nette\DI\Container
 	{
+		$this->initializeEnvironment();
+		$this->setupContainer();
+		return $this->configurator->createContainer();
+	}
+
+
+	public function bootConsoleApplication(): Nette\DI\Container
+	{
+		$this->configurator->setDebugMode(true);
 		$this->initializeEnvironment();
 		$this->setupContainer();
 		return $this->configurator->createContainer();

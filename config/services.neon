@@ -1,5 +1,9 @@
 services:
 	- App\Core\RouterFactory::createRouter
+	- App\Model\Company\CurrentCompany
+	- App\Model\Database\Migrator(migrationsDir: %appDir%/../database/migrations)
+	- App\Presentation\Migration\MigrationPresenter(token: %migration.token%)
+	- App\Presentation\Sign\SignPresenter(registrationEnabled: %registration.enabled%)
 
 
 search:

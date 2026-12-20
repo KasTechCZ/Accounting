@@ -13,8 +13,9 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     env:
-      # Optional repository variable (Settings → Secrets and variables → Actions → Variables)
-      FTP_PROTOCOL: ${{ vars.FTP_PROTOCOL || 'ftp' }}
+      # Repository variables (Settings → Secrets and variables → Actions → Variables)
+      FTP_PROTOCOL: ${{ vars.FTP_PROTOCOL || 'ftp' }}   # optional: ftp | ftps
+      APP_URL: ${{ vars.APP_URL || secrets.APP_URL }}   # required (variable or secret): public URL, e.g. https://account.example.cz
     steps:
       - uses: actions/checkout@v4
 
@@ -27,6 +28,13 @@ jobs:
 
       # FTP root == web root (/subdom/account/), so the release is flat:
       # index.php next to app/, config/, vendor/, temp/, log/ (all denied via .htaccess)
+      - name: Check configuration
+        run: |
+          if [ -z "$APP_URL" ]; then
+            echo "::error::Repository variable APP_URL is not set (public URL of the app)."
+            exit 1
+          fi
+
       - name: Build release
         run: .github/scripts/build-release.sh build
 
@@ -36,7 +44,12 @@ jobs:
           DB_NAME: ${{ secrets.DB_NAME }}
           DB_USERNAME: ${{ secrets.DB_USERNAME }}
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          MIGRATION_TOKEN: ${{ secrets.MIGRATION_TOKEN }}
         run: |
+          if [ ${#MIGRATION_TOKEN} -lt 32 ]; then
+            echo "::error::Secret MIGRATION_TOKEN is missing or shorter than 32 characters."
+            exit 1
+          fi
           php -r '
             $q = fn(string $k): string => json_encode((string) getenv($k), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             file_put_contents("build/config/local.neon",
@@ -45,7 +58,9 @@ jobs:
               . "\t\tport: 3306\n"
               . "\t\tname: " . $q("DB_NAME") . "\n"
               . "\t\tuser: " . $q("DB_USERNAME") . "\n"
-              . "\t\tpassword: " . $q("DB_PASSWORD") . "\n");
+              . "\t\tpassword: " . $q("DB_PASSWORD") . "\n"
+              . "\tmigration:\n"
+              . "\t\ttoken: " . $q("MIGRATION_TOKEN") . "\n");
           '
 
       - name: Upload via FTP
@@ -75,3 +90,14 @@ jobs:
           lftp -e "set ftp:ssl-allow $SSL; set ssl:verify-certificate no; set net:max-retries 2; \
             rm -rf temp/cache; bye" \
             -u "$FTP_USERNAME,$FTP_PASSWORD" "$FTP_SERVER" || echo "temp/cache not found or already empty"
+
+      - name: Run database migrations
+        env:
+          MIGRATION_TOKEN: ${{ secrets.MIGRATION_TOKEN }}
+        run: |
+          response=$(curl -sS --fail-with-body --retry 3 --retry-all-errors --retry-delay 5 --max-time 300 \
+            -X POST -H "X-Migration-Token: $MIGRATION_TOKEN" "${APP_URL%/}/migrate") || {
+            echo "::error::Migrations failed: $response"
+            exit 1
+          }
+          echo "$response"
