@@ -26,7 +26,7 @@
 			<a n:href=":Customer:" n:class="$presenter->isLinkCurrent(':Customer:*') ? active" n:ifset="$currentCompany">Zákazníci</a>
 		</nav>
 		<span>
-			{$user->getIdentity()?->getData()['name'] ?? ''}
+			<a n:href=":Profile:" n:class="user-link, $presenter->isLinkCurrent(':Profile:*') ? active" title="Můj profil">{$user->getIdentity()?->getData()['name'] ?? ''}</a>
 			<a n:href=":Sign:out" class="button button-secondary">Odhlásit</a>
 		</span>
 	</header>
