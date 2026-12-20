@@ -17,6 +17,7 @@ final class RouterFactory
 		$router->addRoute('prihlaseni', 'Sign:in');
 		$router->addRoute('registrace', 'Sign:up');
 		$router->addRoute('odhlaseni', 'Sign:out');
+		$router->addRoute('profil', 'Profile:default');
 		$router->addRoute('spolecnosti', 'Company:default');
 		$router->addRoute('spolecnosti/nova', 'Company:add');
 		$router->addRoute('spolecnosti/<id \d+>/upravit', 'Company:edit');
