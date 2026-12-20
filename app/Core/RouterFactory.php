@@ -37,6 +37,14 @@ final class RouterFactory
 		$router->addRoute('naklady/vycist', 'Expense:extract');
 		$router->addRoute('naklady/<id \d+>', 'Expense:edit');
 		$router->addRoute('naklady/<id \d+>/priloha', 'Expense:attachment');
+		$router->addRoute('export/faktury', 'Export:invoices');
+		$router->addRoute('export/naklady', 'Export:expenses');
+		$router->addRoute('faktury/<id \d+>/pdf', 'Invoice:pdf');
+		$router->addRoute('dane', 'Tax:default');
+		$router->addRoute('dane/dph/<period \d{4}-(?:Q[1-4]|\d{2})>', 'Tax:vat');
+		$router->addRoute('dane/dph/<period \d{4}-(?:Q[1-4]|\d{2})>/priznani', 'Tax:vatReturn');
+		$router->addRoute('dane/dph/<period \d{4}-(?:Q[1-4]|\d{2})>/kontrolni-hlaseni', 'Tax:controlStatement');
+		$router->addRoute('dane/prijmy/<year \d{4}>', 'Tax:income');
 		$router->addRoute('<presenter>/<action>[/<id>]', 'Home:default');
 		return $router;
 	}

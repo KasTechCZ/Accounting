@@ -11,7 +11,8 @@
 		<div class="actions-bar">
 			<a n:if="$isEditable" n:href="edit $invoice->id" class="button button-secondary">Upravit</a>
 			<a n:href="add copyFrom: $invoice->id" class="button button-secondary">Kopírovat</a>
-			<button type="button" class="button button-secondary" onclick="window.print()">Tisk / PDF</button>
+			<button type="button" class="button button-secondary" onclick="window.print()">Tisk</button>
+			<a n:href="pdf $invoice->id" class="button button-secondary">Stáhnout PDF</a>
 			<a n:if="$invoice->status === 'issued'" n:href="paid! $invoice->id" class="button">Uhrazena</a>
 			<a n:if="$invoice->status === 'paid'" n:href="unpaid! $invoice->id" class="button button-secondary">Zrušit úhradu</a>
 			<a n:if="$invoice->status === 'issued'" n:href="cancel! $invoice->id" class="button button-danger"

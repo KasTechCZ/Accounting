@@ -116,6 +116,28 @@ final class CompanyPresenter extends SecuredPresenter
 			->setRequired('Zadejte výchozí splatnost.')
 			->addRule($form::Range, 'Splatnost musí být 0–365 dní.', [0, 365]);
 
+		$form->addGroup('Daně');
+		$form->addSelect('legal_form', 'Typ subjektu', CompanyFacade::LegalForms)
+			->setDefaultValue('company');
+		$form->addSelect('flat_expenses', 'Výdaje (OSVČ)', CompanyFacade::FlatExpenses)
+			->setPrompt('Skutečné výdaje (daňová evidence)')
+			->setOption('description', 'Jen u fyzické osoby.');
+		$form->addSelect('vat_period', 'Zdaňovací období DPH', CompanyFacade::VatPeriods)
+			->setDefaultValue('month')
+			->setOption('description', 'Jen u plátce DPH. Právnické osoby podávají kontrolní hlášení vždy měsíčně.');
+		$form->addInteger('tax_office', 'Kód finančního úřadu')
+			->setOption('description', 'c_ufo – číselník je v EPO (Daňová přiznání → Finanční úřad)')
+			->addCondition($form::Filled)
+				->addRule($form::Range, 'Neplatný kód.', [1, 999]);
+		$form->addInteger('tax_workplace', 'Kód územního pracoviště')
+			->setOption('description', 'c_pracufo – číselník je v EPO u zvoleného FÚ')
+			->addCondition($form::Filled)
+				->addRule($form::Range, 'Neplatný kód.', [1, 9999]);
+		$form->addText('nace', 'Hlavní činnost CZ-NACE')
+			->setHtmlAttribute('placeholder', 'např. 620000')
+			->addCondition($form::Filled)
+				->addRule($form::Pattern, 'Zadejte kód CZ-NACE (2–6 číslic).', '\d{2,6}');
+
 		$form->setCurrentGroup(null);
 		$form->addSubmit('send', 'Uložit');
 

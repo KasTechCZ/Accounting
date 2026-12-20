@@ -1,0 +1,79 @@
+{import '@tax.latte'}
+
+{block title}DPH – {$period->label()}{/block}
+
+{block content}
+<p class="breadcrumb"><a n:href="default year: $period->year">Daně</a> / DPH {$period->label()}</p>
+<div class="page-header">
+	<h1>DPH – {$period->label()}</h1>
+	<div class="actions-bar">
+		<a n:href="vatReturn $period->key()" class="button">XML přiznání k DPH</a>
+	</div>
+</div>
+<p class="muted">Podat do {$deadline|date:'j. n. Y'}. Faktur: {$summary->invoiceCount}, nákladů s DPH: {$summary->expenseCount}. XML načtete v EPO (Elektronická podání → Načíst soubor), kde ho zkontrolujete a odešlete.</p>
+{include missing}
+<ul n:if="$summary->warnings" class="notice-warning">
+	<li n:foreach="$summary->warnings as $w">{$w}</li>
+</ul>
+
+<div class="table-wrap">
+	<table class="list tax-table">
+		<thead>
+			<tr><th>Řádek</th><th></th><th class="num">Základ</th><th class="num">Daň</th></tr>
+		</thead>
+		<tbody>
+			<tr><td>1</td><td>Dodání zboží / služeb, základní sazba 21 %</td><td class="num">{$summary::czk($summary->outBase21)|money}</td><td class="num">{$summary::czk($summary->outVat21)|money}</td></tr>
+			<tr><td>2</td><td>Dodání zboží / služeb, snížená sazba 12 %</td><td class="num">{$summary::czk($summary->outBase12)|money}</td><td class="num">{$summary::czk($summary->outVat12)|money}</td></tr>
+			<tr><td>40</td><td>Přijatá plnění od plátců, 21 % – odpočet</td><td class="num">{$summary::czk($summary->inBase21)|money}</td><td class="num">{$summary::czk($summary->inVat21)|money}</td></tr>
+			<tr><td>41</td><td>Přijatá plnění od plátců, 12 % – odpočet</td><td class="num">{$summary::czk($summary->inBase12)|money}</td><td class="num">{$summary::czk($summary->inVat12)|money}</td></tr>
+			<tr class="sum"><td>62</td><td>Daň na výstupu celkem</td><td></td><td class="num">{$summary->outputVat()|money}</td></tr>
+			<tr class="sum"><td>63</td><td>Odpočet daně celkem</td><td></td><td class="num">{$summary->inputVat()|money}</td></tr>
+			<tr class="sum total-row">
+				<td>{$summary->result() >= 0 ? 64 : 65}</td>
+				<td>{$summary->result() >= 0 ? 'Vlastní daňová povinnost' : 'Nadměrný odpočet'}</td>
+				<td></td>
+				<td class="num">{include result, result: $summary->result()}</td>
+			</tr>
+		</tbody>
+	</table>
+</div>
+
+<h2 class="section-title">Kontrolní hlášení</h2>
+<p class="muted">
+	Doklady nad 10 000 Kč včetně DPH s českým DIČ protistrany se uvádějí jednotlivě (A.4 / B.2), ostatní souhrnně (A.5 / B.3).
+	{if count($controlPeriods) > 1}Právnická osoba podává kontrolní hlášení měsíčně i při čtvrtletním DPH.{/if}
+</p>
+<div class="actions-bar kh-links">
+	<a n:foreach="$controlPeriods as $p" n:href="controlStatement $p->key()" class="button button-secondary">XML kontrolní hlášení{if count($controlPeriods) > 1} – {$p->label()}{/if}</a>
+</div>
+
+<div class="kh-grid">
+	{include khTable, title: 'A.4 – vydané nad 10 000 Kč', rows: $summary->a4, sum: null}
+	{include khTable, title: 'A.5 – vydané ostatní', rows: [], sum: $summary->a5}
+	{include khTable, title: 'B.2 – přijaté nad 10 000 Kč', rows: $summary->b2, sum: null}
+	{include khTable, title: 'B.3 – přijaté ostatní', rows: [], sum: $summary->b3}
+</div>
+{/block}
+
+{define khTable, string $title, array $rows, ?array $sum}
+	<div class="table-wrap kh-table">
+		<table class="list">
+			<thead>
+				<tr><th colspan="3">{$title}</th><th class="num">Základ 21 %</th><th class="num">DPH 21 %</th><th class="num">Základ 12 %</th><th class="num">DPH 12 %</th></tr>
+			</thead>
+			<tbody>
+				<tr n:foreach="$rows as $r">
+					<td>CZ{$r->dic}</td><td>{$r->number}</td><td>{$r->date|date:'j. n. Y'}</td>
+					<td class="num">{$r->base21 / 100|money}</td><td class="num">{$r->vat21 / 100|money}</td>
+					<td class="num">{$r->base12 / 100|money}</td><td class="num">{$r->vat12 / 100|money}</td>
+				</tr>
+				<tr n:if="$sum !== null">
+					<td colspan="3">Souhrnně</td>
+					<td class="num">{$sum['base21'] / 100|money}</td><td class="num">{$sum['vat21'] / 100|money}</td>
+					<td class="num">{$sum['base12'] / 100|money}</td><td class="num">{$sum['vat12'] / 100|money}</td>
+				</tr>
+				<tr n:if="!$rows && $sum === null"><td colspan="7" class="muted">Žádné doklady.</td></tr>
+			</tbody>
+		</table>
+	</div>
+{/define}

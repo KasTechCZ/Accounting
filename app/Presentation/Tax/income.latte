@@ -1,0 +1,40 @@
+{block content}
+<p class="breadcrumb"><a n:href="default">Daně</a> / Daň z příjmů {$taxYear}</p>
+<div class="page-header">
+	<h1 n:block=title>Podklad k dani z příjmů {$taxYear}</h1>
+	<button type="button" class="button button-secondary" onclick="window.print()">Tisk</button>
+</div>
+<p class="muted">
+	{if $income->person}
+		Fyzická osoba (OSVČ), daňová evidence: příjmy = faktury uhrazené v roce {$taxYear}, výdaje = náklady uhrazené v roce {$taxYear}{if $company->vat_payer} (bez DPH){/if}.
+	{else}
+		Právnická osoba: výnosy a náklady podle DUZP v roce {$taxYear}{if $company->vat_payer} (bez DPH){/if}.
+		Do přiznání (DPPO) doplňte odpisy, nedaňové náklady, změny stavu zásob, rezervy apod.
+	{/if}
+	Je to odhad pro kontrolu a pro účetní, ne vyplněný formulář.
+</p>
+
+<div class="table-wrap">
+	<table class="list tax-table">
+		<tbody>
+			<tr><td>{$income->person ? 'Příjmy (§ 7)' : 'Výnosy'}</td><td class="num">{$income->revenueCount} faktur</td><td class="num"><strong>{$income->revenue|money}</strong></td></tr>
+			<tr n:if="$income->person && $income->unpaidRevenue"><td colspan="2" class="muted">Faktury s DUZP v roce {$taxYear} dosud neuhrazené (nejsou příjmem)</td><td class="num muted">{$income->unpaidRevenue|money}</td></tr>
+			{if $income->flatPercent}
+				<tr><td>Paušální výdaje {$flatExpenses[$income->flatPercent] ?? $income->flatPercent . ' %'}</td><td class="num muted">max. {$flatLimits[$income->flatPercent]|money}</td><td class="num">{$income->claimedExpenses|money}</td></tr>
+				<tr><td colspan="2" class="muted">Pro srovnání skutečné výdaje</td><td class="num muted">{$income->actualExpenses|money}</td></tr>
+			{else}
+				<tr n:foreach="$income->expenses as $category => $amount"><td colspan="2" class="indent">{$category}</td><td class="num">{$amount|money}</td></tr>
+				<tr><td colspan="2">{$income->person ? 'Výdaje' : 'Náklady'} celkem</td><td class="num"><strong>{$income->actualExpenses|money}</strong></td></tr>
+			{/if}
+			<tr class="sum"><td colspan="2">{$income->base < 0 ? 'Ztráta' : 'Základ daně'}</td><td class="num">{$income->base|money}</td></tr>
+			<tr><td colspan="2">Základ zaokrouhlený dolů na {$income->person ? 'stovky' : 'tisíce'}</td><td class="num">{$income->roundedBase|money}</td></tr>
+			<tr><td colspan="2">Daň {$income->rate} %</td><td class="num">{$income->tax|money}</td></tr>
+			<tr n:if="$income->person"><td colspan="2">Sleva na poplatníka</td><td class="num">−{$income->credit|money}</td></tr>
+			<tr class="sum total-row"><td colspan="2">Odhad daně</td><td class="num">{$income->taxAfterCredit()|money}</td></tr>
+		</tbody>
+	</table>
+</div>
+
+<p class="muted" n:if="$income->person">
+	Neobsahuje další slevy a odpočty (manžel/ka, děti, hypotéka, penzijní spoření…), 23% sazbu nad 36násobek průměrné mzdy ani sociální a zdravotní pojištění.
+</p>
