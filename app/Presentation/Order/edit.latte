@@ -1,0 +1,7 @@
+{import '@form.latte'}
+
+{block content}
+<p class="breadcrumb"><a n:href="default">Objednávky</a> / <a n:href="detail $order->id">{$order->number}</a></p>
+<h1 n:block=title>Upravit objednávku {$order->number}</h1>
+
+{include orderForm, vatPayer: (bool) $company->vat_payer}

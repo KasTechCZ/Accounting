@@ -2,6 +2,7 @@
 
 namespace App\Model\Invoice;
 
+use App\Model\Common\DocumentNumber;
 use Nette;
 use Nette\Database\Table\ActiveRow;
 use Nette\Database\Table\Selection;
@@ -120,7 +121,7 @@ final class InvoiceFacade
 	/** Preview of the number the next invoice would get. */
 	public function getNextNumber(int $companyId, \DateTimeInterface $issueDate): string
 	{
-		return $this->generateNumber($companyId, $issueDate, lock: false);
+		return DocumentNumber::next($this->database, 'invoices', $companyId, $issueDate);
 	}
 
 
@@ -187,7 +188,7 @@ final class InvoiceFacade
 				$this->database->table('invoice_items')->where('invoice_id', $invoice['id'])->delete();
 				$invoiceId = (int) $invoice['id'];
 			} else {
-				$number = $this->generateNumber($companyId, $issueDate, lock: true);
+				$number = DocumentNumber::next($this->database, 'invoices', $companyId, $issueDate, lock: true);
 				$row = $this->database->table('invoices')->insert($values + [
 					'company_id' => $companyId,
 					'number' => $number,
@@ -197,7 +198,7 @@ final class InvoiceFacade
 				$invoiceId = $row instanceof ActiveRow ? (int) $row['id'] : (int) $row;
 			}
 
-			foreach (array_values($items) as $i => $item) {
+			foreach ($items as $i => $item) {
 				$this->database->table('invoice_items')->insert([
 					'invoice_id' => $invoiceId,
 					'position' => $i + 1,
@@ -210,8 +211,54 @@ final class InvoiceFacade
 				]);
 			}
 
+			if (array_key_exists('order_ids', $data)) {
+				$orderIds = is_array($data['order_ids']) ? $data['order_ids'] : [];
+				$this->linkOrders($companyId, $invoiceId, (int) $customer['id'], $orderIds);
+			}
+
 			return $invoiceId;
 		});
+	}
+
+
+	/**
+	 * Orders linked to the invoice (N:N).
+	 * @return Selection<ActiveRow>
+	 */
+	public function getOrders(int $invoiceId): Selection
+	{
+		return $this->database->table('orders')
+			->where(':invoice_orders.invoice_id', $invoiceId)
+			->order('number');
+	}
+
+
+	/**
+	 * New links: same customer, not cancelled.
+	 * @param array<mixed> $orderIds
+	 */
+	private function linkOrders(int $companyId, int $invoiceId, int $customerId, array $orderIds): void
+	{
+		$orderIds = array_values(array_unique(array_map('intval', $orderIds)));
+		$current = $this->database->table('invoice_orders')->where('invoice_id', $invoiceId)->fetchPairs(null, 'order_id');
+		$added = array_diff($orderIds, array_map('intval', $current));
+
+		if ($added) {
+			$valid = $this->database->table('orders')
+				->where('company_id', $companyId)
+				->where('id', $added)
+				->where('customer_id', $customerId)
+				->where('status != ?', 'cancelled')
+				->count('*');
+			if ($valid !== count($added)) {
+				throw new InvoiceException('Připojit lze jen nezrušené objednávky stejného zákazníka.');
+			}
+		}
+
+		$this->database->table('invoice_orders')->where('invoice_id', $invoiceId)->delete();
+		foreach ($orderIds as $orderId) {
+			$this->database->table('invoice_orders')->insert(['invoice_id' => $invoiceId, 'order_id' => $orderId]);
+		}
 	}
 
 
@@ -264,21 +311,6 @@ final class InvoiceFacade
 			'overdueCount' => (int) ($row['overdue_count'] ?? 0),
 			'overdueTotal' => (float) ($row['overdue_total'] ?? 0),
 		];
-	}
-
-
-	/** Per company and year: YYYYNNNN; $lock = SELECT … FOR UPDATE. */
-	private function generateNumber(int $companyId, \DateTimeInterface $issueDate, bool $lock): string
-	{
-		$year = $issueDate->format('Y');
-		$last = $this->database->query(
-			'SELECT number FROM invoices WHERE company_id = ? AND number LIKE ? ORDER BY number DESC LIMIT 1' . ($lock ? ' FOR UPDATE' : ''),
-			$companyId,
-			$year . '%',
-		)->fetchField();
-
-		$sequence = is_string($last) ? (int) substr($last, 4) + 1 : 1;
-		return $year . str_pad((string) $sequence, 4, '0', STR_PAD_LEFT);
 	}
 
 

@@ -20,6 +20,7 @@
 			<a n:href=":Home:" class="brand-link">Účetnictví</a>
 			{ifset $userCompanies}{include companySwitcher}{/ifset}
 			<a n:href=":Home:" n:class="$presenter->isLinkCurrent(':Home:*') ? active">Přehled</a>
+			<a n:href=":Order:" n:class="$presenter->isLinkCurrent(':Order:*') ? active" n:ifset="$currentCompany">Objednávky</a>
 			<a n:href=":Invoice:" n:class="$presenter->isLinkCurrent(':Invoice:*') ? active" n:ifset="$currentCompany">Faktury</a>
 			<a n:href=":Customer:" n:class="$presenter->isLinkCurrent(':Customer:*') ? active" n:ifset="$currentCompany">Zákazníci</a>
 		</nav>

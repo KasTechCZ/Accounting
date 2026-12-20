@@ -1,0 +1,3 @@
+{define orderStatus, $order}
+	<span class="status status-order-{$order->status}">{App\Model\Order\OrderFacade::Statuses[$order->status] ?? $order->status}</span>
+{/define}

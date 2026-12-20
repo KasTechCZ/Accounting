@@ -1,0 +1,48 @@
+{* Shared order form (add + edit) *}
+{import '../Accessory/@items.latte'}
+
+{define orderForm, bool $vatPayer}
+<form n:name=orderForm class="items-form" data-vat-payer="{$vatPayer ? 1 : 0}">
+	<ul class="errors" n:ifcontent>
+		<li n:foreach="$form->getOwnErrors() as $error">{$error}</li>
+	</ul>
+
+	<div class="form-card">
+		<div class="grid">
+			<div class="field field-wide">
+				{label customer_id /}
+				{input customer_id}
+				<span class="error" n:ifcontent>{inputError customer_id}</span>
+			</div>
+			<div class="field">
+				{label customer_reference /}
+				{input customer_reference}
+			</div>
+			<div class="field">
+				{label order_date /}
+				{input order_date}
+				<span class="error" n:ifcontent>{inputError order_date}</span>
+			</div>
+			<div class="field">
+				{label delivery_date /}
+				{input delivery_date}
+			</div>
+		</div>
+	</div>
+
+	{include itemsCard, items: $form['items'], vatPayer: $vatPayer}
+
+	<div class="form-card">
+		<div class="field">
+			{label note /}
+			{input note}
+			<small class="description">Přenese se na fakturu.</small>
+		</div>
+	</div>
+
+	<div class="form-actions">
+		{input send class: button}
+	</div>
+</form>
+<script src="{$basePath}/js/items-form.js" defer></script>
+{/define}

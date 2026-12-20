@@ -1,0 +1,68 @@
+{import '@status.latte'}
+
+{block content}
+<div class="page-header">
+	<h1 n:block=title>Objednávky</h1>
+	<a n:href="add" class="button">Nová objednávka</a>
+</div>
+
+<div class="toolbar">
+	<form n:name=searchForm class="search">
+		<input n:name=q>
+		<input n:name=send>
+	</form>
+	<nav class="tabs">
+		<a n:foreach="$filters as $key => $label" n:href="this filter: $key" n:class="$filter === $key ? active">{$label}</a>
+	</nav>
+</div>
+
+{if count($orders)}
+	{var $selectable = $control['invoiceOrdersForm']['orders']->getItems()}
+	<form n:name=invoiceOrdersForm class="bulk-form">
+		<div class="table-wrap">
+			<table class="list">
+				<thead>
+					<tr>
+						<th class="col-check"></th>
+						<th>Číslo</th>
+						<th>Zákazník</th>
+						<th>Obj. zákazníka</th>
+						<th>Datum</th>
+						<th>Dodání</th>
+						<th class="num">Celkem</th>
+						<th>Stav</th>
+					</tr>
+				</thead>
+				<tbody>
+					<tr n:foreach="$orders as $order">
+						<td class="col-check">
+							<input n:if="isset($selectable[$order->id])" n:name="orders:$order->id" title="Vybrat k fakturaci">
+						</td>
+						<td><a n:href="detail $order->id, q: null, filter: null">{$order->number}</a></td>
+						<td>{$order->customer_name}</td>
+						<td>{$order->customer_reference}</td>
+						<td>{$order->order_date|date:'j. n. Y'}</td>
+						<td>{$order->delivery_date|date:'j. n. Y'}</td>
+						<td class="num">{$order->total|money:$order->currency}</td>
+						<td>{include orderStatus, order: $order}</td>
+					</tr>
+				</tbody>
+			</table>
+		</div>
+		<div class="bulk-actions" n:if="$selectable">
+			<span class="muted">Vybrané objednávky jednoho zákazníka vyfakturujete celé jednou fakturou. Dílčí faktury vystavíte z detailu objednávky.</span>
+			<input n:name=send class="button button-secondary">
+		</div>
+	</form>
+{elseif $q !== '' || $filter !== ''}
+	<div class="empty">
+		<p>Žádné objednávky neodpovídají výběru.</p>
+		<a n:href="this q: '', filter: ''">Zobrazit všechny</a>
+	</div>
+{else}
+	<div class="empty">
+		<p>Společnost {$company->name} zatím nemá žádné objednávky.</p>
+		<a n:href="add" class="button">Založit první objednávku</a>
+	</div>
+{/if}
+{/block}

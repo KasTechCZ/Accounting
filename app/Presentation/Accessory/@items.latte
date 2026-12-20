@@ -1,0 +1,49 @@
+{* Item rows of invoice and order forms; JS: www/js/items-form.js *}
+{define itemsCard, Nette\Forms\Container $items, bool $vatPayer}
+	<div class="form-card">
+		<h2>Položky</h2>
+		<div class="table-wrap items-wrap">
+			<table class="items" data-items>
+				<thead>
+					<tr>
+						<th class="col-desc">Popis</th>
+						<th class="col-qty">Množství</th>
+						<th class="col-unit">Jedn.</th>
+						<th class="col-price">Cena/j. {if $vatPayer}bez DPH{/if}</th>
+						<th class="col-vat" n:if="$vatPayer">DPH</th>
+						<th class="col-total num">Celkem {if $vatPayer}bez DPH{/if}</th>
+						<th></th>
+					</tr>
+				</thead>
+				<tbody>
+					<tr n:foreach="$items->getComponents() as $row" data-item>
+						<td class="col-desc">
+							{input $row['description']}
+							<span class="error" n:ifcontent>{inputError $row['description']}</span>
+						</td>
+						<td class="col-qty">
+							{input $row['quantity']}
+							<span class="error" n:ifcontent>{inputError $row['quantity']}</span>
+						</td>
+						<td class="col-unit">{input $row['unit']}</td>
+						<td class="col-price">
+							{input $row['unit_price']}
+							<span class="error" n:ifcontent>{inputError $row['unit_price']}</span>
+						</td>
+						<td class="col-vat" n:if="$vatPayer">{input $row['vat_rate']}</td>
+						<td class="col-total num" data-row-total></td>
+						<td><button type="button" class="icon-button" data-remove-item title="Odebrat položku">×</button></td>
+					</tr>
+				</tbody>
+			</table>
+		</div>
+		<button type="button" class="button button-secondary" data-add-item>+ Přidat položku</button>
+
+		<dl class="form-totals">
+			<dt n:if="$vatPayer">Základ</dt><dd n:if="$vatPayer" data-total-base>–</dd>
+			<dt n:if="$vatPayer">DPH</dt><dd n:if="$vatPayer" data-total-vat>–</dd>
+			<dt>Celkem</dt><dd data-total>–</dd>
+		</dl>
+	</div>
+
+{/define}

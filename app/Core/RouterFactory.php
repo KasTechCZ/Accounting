@@ -27,6 +27,10 @@ final class RouterFactory
 		$router->addRoute('faktury/nova', 'Invoice:add');
 		$router->addRoute('faktury/<id \d+>', 'Invoice:detail');
 		$router->addRoute('faktury/<id \d+>/upravit', 'Invoice:edit');
+		$router->addRoute('objednavky', 'Order:default');
+		$router->addRoute('objednavky/nova', 'Order:add');
+		$router->addRoute('objednavky/<id \d+>', 'Order:detail');
+		$router->addRoute('objednavky/<id \d+>/upravit', 'Order:edit');
 		$router->addRoute('<presenter>/<action>[/<id>]', 'Home:default');
 		return $router;
 	}
