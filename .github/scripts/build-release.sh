@@ -2,7 +2,7 @@
 # Builds a flat release for hosting where the FTP root is also the web root:
 #
 #   index.php, .htaccess, favicon.ico, robots.txt, assets/   (from www/)
-#   app/ config/ database/ vendor/ temp/ log/                (denied via .htaccess)
+#   app/ config/ database/ vendor/ temp/ log/ storage/       (denied via .htaccess)
 #
 # Usage: build-release.sh [build-dir]   (default: build)
 set -euo pipefail
@@ -31,10 +31,10 @@ composer install --working-dir="$BUILD" --no-dev --no-interaction --prefer-dist 
 rm "$BUILD/composer.json" "$BUILD/composer.lock"
 
 # Writable dirs, created next to index.php
-mkdir -p "$BUILD/temp" "$BUILD/log"
+mkdir -p "$BUILD/temp" "$BUILD/log" "$BUILD/storage"
 
 # Deny web access to everything that is not public
-for dir in app config database vendor temp log; do
+for dir in app config database vendor temp log storage; do
 	echo 'Require all denied' > "$BUILD/$dir/.htaccess"
 done
 

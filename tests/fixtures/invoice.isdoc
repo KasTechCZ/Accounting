@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Invoice xmlns="http://isdoc.cz/namespace/2013" version="6.0.2">
+	<DocumentType>1</DocumentType>
+	<ID>FV2026-0142</ID>
+	<IssueDate>2026-12-01</IssueDate>
+	<TaxPointDate>2026-11-30</TaxPointDate>
+	<LocalCurrencyCode>CZK</LocalCurrencyCode>
+	<AccountingSupplierParty>
+		<Party>
+			<PartyIdentification><ID>27082440</ID></PartyIdentification>
+			<PartyName><Name>Dodavatel ISDOC s.r.o.</Name></PartyName>
+			<PartyTaxScheme><CompanyID>CZ27082440</CompanyID><TaxScheme>VAT</TaxScheme></PartyTaxScheme>
+		</Party>
+	</AccountingSupplierParty>
+	<InvoiceLines>
+		<InvoiceLine><ID>1</ID><Item><Description>Hosting na rok 2027</Description></Item></InvoiceLine>
+	</InvoiceLines>
+	<TaxTotal>
+		<TaxSubTotal>
+			<TaxableAmount>1000.00</TaxableAmount><TaxAmount>210.00</TaxAmount>
+			<TaxCategory><Percent>21</Percent></TaxCategory>
+		</TaxSubTotal>
+		<TaxSubTotal>
+			<TaxableAmount>200.00</TaxableAmount><TaxAmount>24.00</TaxAmount>
+			<TaxCategory><Percent>12</Percent></TaxCategory>
+		</TaxSubTotal>
+	</TaxTotal>
+	<LegalMonetaryTotal><TaxInclusiveAmount>1434.00</TaxInclusiveAmount><PayableAmount>1434.00</PayableAmount></LegalMonetaryTotal>
+	<PaymentMeans>
+		<Payment><Details><PaymentDueDate>2026-12-15</PaymentDueDate><VariableSymbol>20260142</VariableSymbol></Details></Payment>
+	</PaymentMeans>
+</Invoice>

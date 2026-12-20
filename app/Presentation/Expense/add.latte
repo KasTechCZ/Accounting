@@ -1,0 +1,10 @@
+{import '@form.latte'}
+
+{block content}
+<p class="breadcrumb"><a n:href="default">Náklady</a></p>
+<div class="page-header">
+	<h1 n:block=title>Nový doklad</h1>
+	<span class="muted">Bude mít interní číslo {$nextNumber}</span>
+</div>
+
+{include expenseForm, vatPayer: (bool) $company->vat_payer, suppliers: $suppliers}
