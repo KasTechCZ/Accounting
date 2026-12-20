@@ -2,7 +2,7 @@
 # Builds a flat release for hosting where the FTP root is also the web root:
 #
 #   index.php, .htaccess, favicon.ico, robots.txt, assets/   (from www/)
-#   app/ config/ vendor/ temp/ log/                          (denied via .htaccess)
+#   app/ config/ database/ vendor/ temp/ log/                (denied via .htaccess)
 #
 # Usage: build-release.sh [build-dir]   (default: build)
 set -euo pipefail
@@ -21,6 +21,8 @@ grep -q "__DIR__ . '/vendor/autoload.php'" "$BUILD/index.php" || { echo "index.p
 
 # Application files
 cp -R "$ROOT/app" "$ROOT/config" "$BUILD/"
+mkdir -p "$BUILD/database"
+cp -R "$ROOT/database/migrations" "$BUILD/database/"
 rm -f "$BUILD/config/local.neon" "$BUILD/config/local.neon.dist"
 
 # Production dependencies (composer.json/lock are not deployed)
@@ -32,7 +34,7 @@ rm "$BUILD/composer.json" "$BUILD/composer.lock"
 mkdir -p "$BUILD/temp" "$BUILD/log"
 
 # Deny web access to everything that is not public
-for dir in app config vendor temp log; do
+for dir in app config database vendor temp log; do
 	echo 'Require all denied' > "$BUILD/$dir/.htaccess"
 done
 

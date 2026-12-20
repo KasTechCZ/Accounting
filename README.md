@@ -21,10 +21,54 @@ Užitečné příkazy:
 docker compose exec app composer install
 docker compose exec app vendor/bin/phpstan analyse
 XDEBUG_MODE=debug docker compose up -d   # zapne Xdebug (trigger mode)
+NETTE_DEBUG=0 docker compose up -d app   # vyzkoušet produkční režim (chybové stránky)
 docker compose down -v                   # smaže i data DB
 ```
 
-SQL soubory v `database/init/` se spustí při prvním vytvoření DB (prázdný volume).
+
+## Architektura
+
+- **Uživatel ↔ Společnost je N:N** (`company_users`, role `owner` / `member`). Kdo společnost vytvoří, je `owner`; upravovat ji mohou všichni její členové.
+- **Aktuální společnost** drží služba `App\Model\Company\CurrentCompany` (session, při každém čtení ověřuje členství, výchozí = první společnost uživatele). Přepíná se v hlavičce.
+- **Presentery přihlášené části** dědí `App\Presentation\Accessory\SecuredPresenter`.
+- **Moduly navázané na společnost** (faktury, doklady, …) dědí `App\Presentation\Accessory\CompanyScopedPresenter`:
+  - zaručí existenci aktuální společnosti (jinak přesměruje na její vytvoření),
+  - v `$this->company` / `getCompanyId()` je aktuální společnost – **všechny dotazy filtrujte podle `company_id`**,
+  - po přepnutí společnosti se přesměruje na `default` akci modulu.
+- Tabulky modulů mají sloupec `company_id` s FK na `companies(id)` `ON DELETE CASCADE`.
+
+## Databázové migrace
+
+SQL soubory v `database/migrations/*.sql` se spouštějí v pořadí podle názvu, každý jen jednou. Provedené se evidují v tabulce `migrations` (včetně kontrolního součtu).
+
+- Nová změna schématu = **nový soubor** s dalším číslem, např. `003-invoices.sql`. Už spuštěnou migraci nikdy neupravujte (`status` ji pak hlásí jako `CHANGED`).
+- Soubor může obsahovat více SQL příkazů. DDL v MariaDB nejde vrátit transakcí – při chybě migrace zůstane neoznačená, opravte ji a spusťte znovu (proto `CREATE TABLE IF NOT EXISTS` apod.).
+
+```sh
+docker compose exec app php bin/migrate.php          # spustí čekající migrace
+docker compose exec app php bin/migrate.php status   # přehled EXECUTED / PENDING / CHANGED
+```
+
+- **Lokálně** se migrace spouští automaticky při startu kontejneru `app`.
+- **Produkce** (jen FTP): po nahrání souborů zavolá GitHub Actions `POST {APP_URL}/migrate` s hlavičkou `X-Migration-Token`. Endpoint je bez nastaveného tokenu vypnutý (404).
+
+## Testy a kontroly
+
+```sh
+docker compose exec app vendor/bin/tester tests -s
+docker compose exec app vendor/bin/phpstan analyse
+docker compose exec app php latte-lint app
+```
+
+## Konfigurace
+
+Registrace se zapíná/vypíná parametrem v `config/common.neon` (nebo přepisem v `config/local.neon`):
+
+```neon
+parameters:
+	registration:
+		enabled: true   # false = registrace vypnutá, zůstane jen přihlášení
+```
 
 ## Deployment
 
@@ -33,12 +77,15 @@ Push do větve `main` → GitHub Actions (`.github/workflows/deploy.yml`):
 1. `.github/scripts/build-release.sh` sestaví „plochý“ release (FTP účet míří přímo do webrootu `/subdom/account/`):
    ```
    index.php, .htaccess, favicon.ico, robots.txt   ← obsah www/
-   app/ config/ vendor/ temp/ log/                 ← každá s .htaccess „Require all denied“
+   app/ config/ database/ vendor/ temp/ log/       ← každá s .htaccess „Require all denied“
    ```
 2. vygeneruje `config/local.neon` ze secrets `DB_SERVER`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`
 3. nahraje `build/` přes FTP (`FTP_SERVER`, `FTP_USERNAME`, `FTP_PASSWORD`) – inkrementálně
 4. smaže `temp/cache` na serveru
+5. spustí DB migrace přes `POST {APP_URL}/migrate`
 
-Volitelná repository **variable** `FTP_PROTOCOL` (`ftp` | `ftps`, výchozí `ftp`).
+Repository **secrets**: `FTP_SERVER`, `FTP_USERNAME`, `FTP_PASSWORD`, `DB_SERVER`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`, `MIGRATION_TOKEN` (náhodný řetězec, min. 32 znaků, např. `openssl rand -hex 32`).
+
+Povinná je i `APP_URL` (veřejná URL aplikace, jako variable nebo secret). Volitelná variable: `FTP_PROTOCOL` (`ftp` | `ftps`, výchozí `ftp`).
 
 Release lze lokálně sestavit: `docker compose exec app .github/scripts/build-release.sh`.
