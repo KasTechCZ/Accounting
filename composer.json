@@ -27,7 +27,8 @@
 		"nette/utils": ">=4.1.6",
 		"latte/latte": ">=3.1.11",
 		"tracy/tracy": ">=2.12.3",
-		"chillerlan/php-qrcode": "^6.0"
+		"chillerlan/php-qrcode": "^6.0",
+		"smalot/pdfparser": "^2.15"
 	},
 	"require-dev": {
 		"nette/tester": ">=2.7",

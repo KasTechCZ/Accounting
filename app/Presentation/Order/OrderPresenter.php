@@ -3,6 +3,7 @@
 namespace App\Presentation\Order;
 
 use App\Model\Customer\CustomerFacade;
+use App\Model\Expense\ExpenseFacade;
 use App\Model\Invoice\InvoiceCalculator;
 use App\Model\Order\OrderException;
 use App\Model\Order\OrderFacade;
@@ -34,6 +35,7 @@ final class OrderPresenter extends CompanyScopedPresenter
 	public function __construct(
 		private readonly OrderFacade $orderFacade,
 		private readonly CustomerFacade $customerFacade,
+		private readonly ExpenseFacade $expenseFacade,
 	) {
 		parent::__construct();
 	}
@@ -112,6 +114,16 @@ final class OrderPresenter extends CompanyScopedPresenter
 		$this->template->isOpen = OrderFacade::isOpen($order);
 		$this->template->invoices = $this->orderFacade->getInvoices($id)->fetchAll();
 		$this->template->invoicedTotal = $this->orderFacade->getInvoicedTotal($id);
+		$this->template->expenses = $expenses = $this->expenseFacade->findByOrder($this->getCompanyId(), $id)->fetchAll();
+
+		// Profit without VAT: non-cancelled invoices minus expenses
+		$revenue = 0.0;
+		foreach ($this->template->invoices as $invoice) {
+			$revenue += $invoice['status'] === 'cancelled' ? 0 : (float) $invoice['total_base'];
+		}
+		$costs = array_sum(array_map(fn(ActiveRow $e): float => (float) $e['total_base'], $expenses));
+		$this->template->revenue = $revenue;
+		$this->template->costs = $costs;
 	}
 
 
