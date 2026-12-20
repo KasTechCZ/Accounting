@@ -1,0 +1,77 @@
+name: Deploy (FTP)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      # Optional repository variable (Settings → Secrets and variables → Actions → Variables)
+      FTP_PROTOCOL: ${{ vars.FTP_PROTOCOL || 'ftp' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: pdo_mysql, intl
+          coverage: none
+          tools: composer:v2
+
+      # FTP root == web root (/subdom/account/), so the release is flat:
+      # index.php next to app/, config/, vendor/, temp/, log/ (all denied via .htaccess)
+      - name: Build release
+        run: .github/scripts/build-release.sh build
+
+      - name: Generate config/local.neon from secrets
+        env:
+          DB_SERVER: ${{ secrets.DB_SERVER }}
+          DB_NAME: ${{ secrets.DB_NAME }}
+          DB_USERNAME: ${{ secrets.DB_USERNAME }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+        run: |
+          php -r '
+            $q = fn(string $k): string => json_encode((string) getenv($k), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            file_put_contents("build/config/local.neon",
+              "parameters:\n\tdatabase:\n"
+              . "\t\thost: " . $q("DB_SERVER") . "\n"
+              . "\t\tport: 3306\n"
+              . "\t\tname: " . $q("DB_NAME") . "\n"
+              . "\t\tuser: " . $q("DB_USERNAME") . "\n"
+              . "\t\tpassword: " . $q("DB_PASSWORD") . "\n");
+          '
+
+      - name: Upload via FTP
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ${{ env.FTP_PROTOCOL }}
+          local-dir: ./build/
+          server-dir: ./
+          # Keep runtime data on the server untouched
+          exclude: |
+            temp/cache/**
+            temp/sessions/**
+            log/*.log
+            log/*.html
+
+      - name: Clear Nette cache (temp/cache)
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+          SSL=$([ "$FTP_PROTOCOL" = "ftp" ] && echo false || echo true)
+          lftp -e "set ftp:ssl-allow $SSL; set ssl:verify-certificate no; set net:max-retries 2; \
+            rm -rf temp/cache; bye" \
+            -u "$FTP_USERNAME,$FTP_PASSWORD" "$FTP_SERVER" || echo "temp/cache not found or already empty"

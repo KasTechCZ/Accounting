@@ -1,0 +1,7 @@
+/vendor/
+/node_modules/
+/config/local.neon
+/www/assets/
+.env
+.DS_Store
+/build/
