@@ -7,6 +7,7 @@ use App\Model\Expense\ExpenseAttachments;
 use App\Model\Expense\ExpenseException;
 use App\Model\Expense\ExpenseFacade;
 use App\Model\Expense\Extraction\ExpenseExtractor;
+use App\Model\Export\ExportFacade;
 use App\Model\Invoice\InvoiceFacade;
 use App\Presentation\Accessory\CompanyScopedPresenter;
 use Nette\Application\Attributes\Persistent;
@@ -37,6 +38,7 @@ final class ExpensePresenter extends CompanyScopedPresenter
 	public function __construct(
 		private readonly ExpenseFacade $expenseFacade,
 		private readonly ExpenseExtractor $extractor,
+		private readonly ExportFacade $exportFacade,
 	) {
 		parent::__construct();
 	}
@@ -53,6 +55,7 @@ final class ExpensePresenter extends CompanyScopedPresenter
 		$this->template->filter = $filter;
 		$this->template->category = $category;
 		$this->template->q = $this->q;
+		$this->template->exportYears = $this->exportFacade->getYears($this->getCompanyId(), 'expenses');
 	}
 
 

@@ -412,3 +412,26 @@ input.autofilled, select.autofilled { background: #fffbe6; }
 .topbar .user-link { color: var(--muted); text-decoration: none; }
 .topbar .user-link:hover, .topbar .user-link.active { color: var(--text); text-decoration: underline; }
 .profile-card form table tbody tr:has(input[type=submit]) { grid-column: 1 / -1; }
+
+/* Export links under lists */
+.export-bar { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 1.25rem; margin-top: 1.25rem; padding: .75rem 1rem; border: 1px dashed var(--border); border-radius: var(--radius); font-size: .875rem; }
+.export-title { font-weight: 600; }
+.export-period { display: inline-flex; gap: .5rem; }
+.export-bar small { flex-basis: 100%; }
+
+/* Taxes */
+.tax-section { margin-bottom: 2.5rem; }
+.tax-section h2 { margin-bottom: .5rem; }
+.year-tabs { margin: 1rem 0; display: inline-flex; }
+.year-links { display: flex; flex-wrap: wrap; gap: .5rem; }
+.tax-pay { color: var(--danger); font-weight: 600; }
+.tax-refund { color: var(--success); font-weight: 600; }
+.tax-table tr.sum td { border-top: 1px solid var(--border); font-weight: 500; }
+.tax-table tr.total-row td { font-weight: 700; font-size: 1.05rem; }
+.tax-table td.indent { padding-left: 2rem; color: var(--muted); }
+.notice-warning { background: #fff4e0; color: #9a5b00; padding: .6rem .9rem; border-radius: 6px; font-size: .875rem; }
+ul.notice-warning { padding-left: 1.8rem; }
+.kh-links { margin: .75rem 0 1rem; flex-wrap: wrap; }
+.kh-grid { display: grid; gap: 1rem; }
+.kh-table th[colspan] { color: var(--text); text-transform: none; letter-spacing: 0; }
+.section-title { margin: 2rem 0 .5rem; }

@@ -1,0 +1,167 @@
+{* Invoice for PDF (dompdf): table layout, inline CSS, DejaVu Sans for Czech diacritics *}
+{varType App\Model\Invoice\InvoiceDocument $doc}
+{varType array $paymentMethods}
+{varType array $countries}
+{var $invoice = $doc->invoice}
+{var $currency = (string) $invoice->currency}
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<title>Faktura {$invoice->number}</title>
+<style>
+	@page { margin: 14mm 14mm 16mm; }
+	body { font-family: 'DejaVu Sans', sans-serif; font-size: 9pt; color: #1f2933; }
+	h1 { font-size: 15pt; margin: 0; }
+	table { width: 100%; border-collapse: collapse; }
+	td, th { vertical-align: top; }
+	.header td { border-bottom: 1.5pt solid #1f2933; padding-bottom: 6pt; }
+	.number { text-align: right; font-size: 13pt; font-weight: bold; }
+	.label { font-size: 7pt; text-transform: uppercase; letter-spacing: .5pt; color: #616e7c; margin: 0 0 3pt; }
+	.parties td { width: 50%; padding: 12pt 12pt 10pt 0; }
+	.parties p { margin: 0 0 4pt; }
+	.small { font-size: 7.5pt; color: #616e7c; }
+	.meta { border-top: .75pt solid #d5dbe3; border-bottom: .75pt solid #d5dbe3; margin-bottom: 12pt; }
+	.meta td { padding: 6pt 12pt 6pt 0; width: 25%; }
+	.meta .k { color: #616e7c; }
+	.items th { font-size: 7pt; text-transform: uppercase; color: #616e7c; text-align: left; border-bottom: .75pt solid #1f2933; padding: 4pt; }
+	.items td { padding: 5pt 4pt; border-bottom: .5pt solid #e4e8ee; }
+	.num { text-align: right; white-space: nowrap; }
+	.summary { margin-top: 12pt; }
+	.recap th { font-weight: normal; color: #616e7c; text-align: right; border-bottom: .5pt solid #d5dbe3; padding: 3pt 4pt; font-size: 8pt; }
+	.recap th:first-child { text-align: left; }
+	.recap td { padding: 3pt 4pt; font-size: 8pt; }
+	.total { background: #f3f5f8; padding: 8pt 10pt; margin-top: 6pt; }
+	.total strong { font-size: 14pt; }
+	.stamp { color: #b42318; font-size: 26pt; font-weight: bold; border: 3pt solid #b42318; padding: 2pt 12pt; }
+	.footer { margin-top: 18pt; padding-top: 6pt; border-top: .75pt solid #d5dbe3; text-align: center; font-size: 7.5pt; color: #616e7c; }
+</style>
+</head>
+<body>
+	<table class="header">
+		<tr>
+			<td><h1>{$invoice->vat_payer ? 'Faktura – daňový doklad' : 'Faktura'}</h1></td>
+			<td class="number">č. {$invoice->number}</td>
+		</tr>
+	</table>
+
+	<p n:if="$invoice->status === 'cancelled'" style="text-align: center; margin: 10pt 0 0;"><span class="stamp">STORNO</span></p>
+
+	<table class="parties">
+		<tr>
+			<td>
+				<p class="label">Dodavatel</p>
+				{include party, party: $doc->supplier}
+				<p n:if="$doc->supplier['registry_record'] ?? null" class="small">{$doc->supplier['registry_record']}</p>
+				<p n:if="!$invoice->vat_payer" class="small">Není plátce DPH.</p>
+			</td>
+			<td>
+				<p class="label">Odběratel</p>
+				{include party, party: $doc->customer}
+				{if $doc->customer['delivery_street'] ?? null}
+					<p class="label" style="margin-top: 8pt;">Dodací adresa</p>
+					<p>
+						{if $doc->customer['delivery_name'] ?? null}{$doc->customer['delivery_name']}<br>{/if}
+						{$doc->customer['delivery_street']}<br>
+						{$doc->customer['delivery_zip']} {$doc->customer['delivery_city']}
+					</p>
+				{/if}
+			</td>
+		</tr>
+	</table>
+
+	<table class="meta">
+		<tr>
+			<td class="k">Datum vystavení</td><td>{$invoice->issue_date|date:'j. n. Y'}</td>
+			<td class="k">Způsob úhrady</td><td>{$paymentMethods[$invoice->payment_method] ?? $invoice->payment_method}</td>
+		</tr>
+		<tr n:if="$invoice->taxable_date">
+			<td class="k">DUZP</td><td>{$invoice->taxable_date|date:'j. n. Y'}</td>
+			<td class="k">Variabilní symbol</td><td><strong>{$invoice->variable_symbol}</strong></td>
+		</tr>
+		<tr>
+			<td class="k">Datum splatnosti</td><td><strong>{$invoice->due_date|date:'j. n. Y'}</strong></td>
+			{if !$invoice->taxable_date}
+				<td class="k">Variabilní symbol</td><td><strong>{$invoice->variable_symbol}</strong></td>
+			{elseif $invoice->payment_method === 'transfer' && ($doc->supplier['bank_account'] ?? null)}
+				<td class="k">Číslo účtu</td><td><strong>{$doc->supplier['bank_account']}</strong></td>
+			{else}
+				<td></td><td></td>
+			{/if}
+		</tr>
+		<tr n:if="$invoice->payment_method === 'transfer' && (!$invoice->taxable_date || ($doc->supplier['iban'] ?? null))">
+			{if !$invoice->taxable_date && ($doc->supplier['bank_account'] ?? null)}
+				<td class="k">Číslo účtu</td><td><strong>{$doc->supplier['bank_account']}</strong></td>
+			{else}
+				<td></td><td></td>
+			{/if}
+			<td class="k">{if $doc->supplier['iban'] ?? null}IBAN{/if}</td><td>{$doc->supplier['iban'] ?? ''}{if $doc->supplier['swift'] ?? null}<br><span class="small">SWIFT {$doc->supplier['swift']}</span>{/if}</td>
+		</tr>
+	</table>
+
+	<p n:if="$invoice->note" style="margin: 0 0 12pt;">{$invoice->note|breakLines}</p>
+
+	<table class="items">
+		<thead>
+			<tr>
+				<th>Popis</th>
+				<th class="num">Množství</th>
+				<th class="num">Cena/j.{if $invoice->vat_payer} bez DPH{/if}</th>
+				<th class="num" n:if="$invoice->vat_payer">DPH</th>
+				<th class="num">Celkem{if $invoice->vat_payer} bez DPH{/if}</th>
+			</tr>
+		</thead>
+		<tbody>
+			<tr n:foreach="$doc->items as $item">
+				<td>{$item->description}</td>
+				<td class="num">{$item->quantity|quantity}{if $item->unit} {$item->unit}{/if}</td>
+				<td class="num">{$item->unit_price|money:$currency}</td>
+				<td class="num" n:if="$invoice->vat_payer">{$item->vat_rate|vatRate}</td>
+				<td class="num">{$item->total_base|money:$currency}</td>
+			</tr>
+		</tbody>
+	</table>
+
+	<table class="summary">
+		<tr>
+			<td style="width: 40%;">
+				{if $doc->qr}
+					<img src="{$doc->qr|noCheck}" width="110" height="110" alt="QR platba"><br>
+					<span class="small">QR platba</span>
+				{/if}
+			</td>
+			<td style="width: 60%;">
+				<table n:if="$invoice->vat_payer" class="recap">
+					<tr><th>Sazba</th><th>Základ</th><th>DPH</th><th>Celkem</th></tr>
+					<tr n:foreach="$doc->totals->recap as $row">
+						<td>{$row->rate|vatRate}</td>
+						<td class="num">{$row->base / 100|money:$currency}</td>
+						<td class="num">{$row->vat / 100|money:$currency}</td>
+						<td class="num">{$row->total / 100|money:$currency}</td>
+					</tr>
+				</table>
+				<table class="total">
+					<tr>
+						<td>Celkem k úhradě</td>
+						<td class="num"><strong>{$doc->totals->total / 100|money:$currency}</strong></td>
+					</tr>
+				</table>
+			</td>
+		</tr>
+	</table>
+
+	<p class="footer" n:ifcontent>{if $doc->supplier['email'] ?? null}{$doc->supplier['email']}{/if}{if $doc->supplier['phone'] ?? null} · {$doc->supplier['phone']}{/if}{if $doc->supplier['web'] ?? null} · {$doc->supplier['web']}{/if}</p>
+</body>
+</html>
+
+{define party, array $party}
+	<p><strong>{$party['name'] ?? ''}</strong><br>
+		{$party['street'] ?? ''}<br>
+		{$party['zip'] ?? ''} {$party['city'] ?? ''}
+		{if ($party['country'] ?? 'CZ') !== 'CZ'}<br>{$countries[$party['country']] ?? $party['country']}{/if}
+	</p>
+	<p>
+		{if $party['ico'] ?? null}IČO: {$party['ico']}<br>{/if}
+		{if $party['dic'] ?? null}DIČ: {$party['dic']}{/if}
+	</p>
+{/define}
