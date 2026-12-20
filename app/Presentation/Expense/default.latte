@@ -53,7 +53,11 @@
 				<tr n:foreach="$expenses as $expense">
 					<td><a n:href="edit $expense->id, q: null, filter: null, category: null">{$expense->number}</a></td>
 					<td>{$expense->supplier_name}<br><small class="muted" n:if="$expense->document_number">{$expense->document_number}</small></td>
-					<td class="cell-wrap">{$expense->description}<br><small class="muted">{$categories[$expense->category] ?? $expense->category}</small></td>
+					<td class="cell-wrap">
+						{$expense->description}<br>
+						<small class="muted">{$categories[$expense->category] ?? $expense->category}</small>
+						{if $expense->order_id}<small class="muted">· <a n:href="Order:detail $expense->order_id, q: null, filter: null">{$expense->ref('orders', 'order_id')?->number}</a></small>{/if}
+					</td>
 					<td>{$expense->issue_date|date:'j. n. Y'}<br><small class="muted" n:if="$expense->due_date">splatnost {$expense->due_date|date:'j. n. Y'}</small></td>
 					<td class="num">{$expense->total|money:$expense->currency}</td>
 					<td>{include expenseStatus, expense: $expense}</td>

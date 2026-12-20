@@ -48,7 +48,7 @@ final class ExpenseFacade
 	];
 
 	private const Columns = [
-		'supplier_name', 'supplier_ico', 'supplier_dic', 'document_number', 'variable_symbol',
+		'order_id', 'supplier_name', 'supplier_ico', 'supplier_dic', 'document_number', 'variable_symbol',
 		'category', 'description', 'issue_date', 'taxable_date', 'due_date', 'payment_method', 'paid_at', 'note',
 	];
 
@@ -96,6 +96,38 @@ final class ExpenseFacade
 			->where('company_id', $companyId)
 			->where('id', $expenseId)
 			->fetch();
+	}
+
+
+	/** @return Selection<ActiveRow> */
+	public function findByOrder(int $companyId, int $orderId): Selection
+	{
+		return $this->database->table('expenses')
+			->where('company_id', $companyId)
+			->where('order_id', $orderId)
+			->order('issue_date, number');
+	}
+
+
+	/**
+	 * Orders an expense can belong to: not cancelled, plus the current one.
+	 * @return array<int, string>
+	 */
+	public function getOrderOptions(int $companyId, ?int $currentOrderId = null): array
+	{
+		$selection = $this->database->table('orders')
+			->where('company_id', $companyId)
+			->order('number DESC');
+		$currentOrderId
+			? $selection->where('status != ? OR id = ?', 'cancelled', $currentOrderId)
+			: $selection->where('status != ?', 'cancelled');
+
+		$options = [];
+		foreach ($selection as $order) {
+			$options[(int) $order['id']] = $order['number'] . ' – ' . $order['customer_name']
+				. ($order['customer_reference'] ? ' (' . $order['customer_reference'] . ')' : '');
+		}
+		return $options;
 	}
 
 
@@ -180,6 +212,7 @@ final class ExpenseFacade
 		}
 
 		$expense = $expenseId !== null ? $this->getOrFail($companyId, $expenseId) : null;
+		$values['order_id'] = $this->checkOrder($companyId, $values['order_id'], $expense);
 		$oldAttachment = $expense['attachment'] ?? null;
 		$attachment = $upload && $upload->hasFile() ? $this->attachments->store($companyId, $upload) : null;
 		if ($attachment !== null) {
@@ -304,6 +337,24 @@ final class ExpenseFacade
 		$result['total_vat'] = InvoiceCalculator::toDecimal($vat);
 		$result['total'] = InvoiceCalculator::toDecimal($base + $vat);
 		return $result;
+	}
+
+
+	/** Order must be the company's and not cancelled (unless already assigned). */
+	private function checkOrder(int $companyId, mixed $orderId, ?ActiveRow $expense): ?int
+	{
+		if (!is_numeric($orderId) || (int) $orderId <= 0) {
+			return null;
+		}
+		$orderId = (int) $orderId;
+		if ($expense && (int) $expense['order_id'] === $orderId) {
+			return $orderId;
+		}
+		$order = $this->database->table('orders')->where('company_id', $companyId)->where('id', $orderId)->fetch();
+		if (!$order || $order['status'] === 'cancelled') {
+			throw new ExpenseException('Náklad lze přiřadit jen k nezrušené objednávce této společnosti.');
+		}
+		return $orderId;
 	}
 
 

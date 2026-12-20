@@ -1,5 +1,6 @@
 {import '@status.latte'}
 {import '../Invoice/@status.latte'}
+{import '../Expense/@status.latte'}
 {import '../Accessory/@document.latte'}
 
 {block title}Objednávka {$order->number}{/block}
@@ -17,6 +18,7 @@
 			<a n:if="$isOpen && !$invoices" n:href="invoice! $order->id" class="button" title="Celá objednávka jednou fakturou">Vyfakturovat celou</a>
 			<a n:if="$isOpen" n:href="Invoice:add fromOrder: $order->id, q: null, filter: null" n:class="button, !$invoices ? button-secondary" title="Faktura na část objednávky; objednávka zůstane otevřená">Dílčí faktura</a>
 			<a n:if="$isOpen && $invoices" n:href="markInvoiced! $order->id" class="button button-secondary">Označit jako vyfakturovanou</a>
+			<a n:if="$order->status !== 'cancelled'" n:href="Expense:add orderId: $order->id, q: null, filter: null, category: null" class="button button-secondary">Přidat náklad</a>
 			<a n:if="!$isOpen" n:href="reopen! $order->id" class="button button-secondary">Znovu otevřít</a>
 			<a n:if="$isOpen" n:href="cancel! $order->id" class="button button-danger"
 				onclick="return confirm('Opravdu zrušit tuto objednávku?')">Zrušit</a>
@@ -48,6 +50,31 @@
 			{/if}
 		</p>
 	</section>
+
+	<section n:if="$expenses" class="order-invoices">
+		<div class="table-wrap">
+			<table class="list">
+				<thead>
+					<tr><th>Náklad</th><th>Dodavatel</th><th>Vystaveno</th><th class="num">Bez DPH</th><th>Stav</th></tr>
+				</thead>
+				<tbody>
+					<tr n:foreach="$expenses as $e">
+						<td><a n:href="Expense:edit $e->id, q: null, filter: null, category: null">{$e->number}</a></td>
+						<td>{$e->supplier_name}{if $e->description}<br><small class="muted">{$e->description}</small>{/if}</td>
+						<td>{$e->issue_date|date:'j. n. Y'}</td>
+						<td class="num">{$e->total_base|money:$e->currency}</td>
+						<td>{include expenseStatus, expense: $e}</td>
+					</tr>
+				</tbody>
+			</table>
+		</div>
+	</section>
+
+	<dl n:if="$invoices || $expenses" class="profit">
+		<dt>Vyfakturováno bez DPH</dt><dd>{$revenue|money:$order->currency}</dd>
+		<dt>Náklady bez DPH</dt><dd>{$costs|money:$order->currency}</dd>
+		<dt>Zisk</dt><dd n:class="$revenue - $costs < 0 ? negative">{$revenue - $costs|money:$order->currency}</dd>
+	</dl>
 </div>
 
 <article class="invoice-doc">
