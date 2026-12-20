@@ -13,6 +13,32 @@
 	{control passwordForm}
 </section>
 
+<section class="form-card profile-card" id="mcp">
+	<h2 class="card-title">MCP server (AI asistenti)</h2>
+	<p class="muted">Token umožní AI asistentovi (Claude, Cursor…) pracovat s vašimi společnostmi přes MCP. Uchovávejte ho jako heslo.</p>
+
+	<div n:if="$newToken" class="token-new">
+		<p><strong>Nový token</strong> – zkopírujte si ho teď, znovu se nezobrazí:</p>
+		<code class="token-value">{$newToken}</code>
+		<p class="muted">Claude Code:</p>
+		<code class="token-value">claude mcp add --transport http ucetnictvi {$mcpUrl} --header "Authorization: Bearer {$newToken}"</code>
+	</div>
+
+	<dl n:if="$apiToken" class="token-info">
+		<dt>Token</dt><dd><code>{$apiToken->token_hint}…</code></dd>
+		<dt>Oprávnění</dt><dd>{$scopes[$apiToken->scope] ?? $apiToken->scope}</dd>
+		<dt>Vytvořen</dt><dd>{$apiToken->created_at|date:'j. n. Y H:i'}</dd>
+		<dt>Naposledy použit</dt><dd>{$apiToken->last_used_at ? ($apiToken->last_used_at|date:'j. n. Y H:i') : 'zatím ne'}</dd>
+	</dl>
+	<p class="muted">Adresa serveru: <code>{$mcpUrl}</code>, hlavička <code>Authorization: Bearer &lt;token&gt;</code>.
+		Token „jen čtení“ nevidí nástroje pro zápis (vystavení faktury, nový náklad…).</p>
+
+	<div class="token-actions">
+		{control apiTokenForm}
+		<a n:if="$apiToken" n:href="revokeToken!" class="button button-danger" onclick="return confirm('Zrušit token? MCP klienti s ním přestanou fungovat.')">Zrušit token</a>
+	</div>
+</section>
+
 <section class="form-card profile-card" n:if="$companies">
 	<h2 class="card-title">Moje společnosti</h2>
 	<ul class="members">

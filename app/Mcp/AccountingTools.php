@@ -1,0 +1,761 @@
+<?php declare(strict_types=1);
+
+namespace App\Mcp;
+
+use App\Model\Common\AresClient;
+use App\Model\Common\CzechIdentifiers;
+use App\Model\Company\CompanyFacade;
+use App\Model\Customer\CustomerFacade;
+use App\Model\Customer\DuplicateCustomerException;
+use App\Model\Expense\ExpenseException;
+use App\Model\Expense\ExpenseFacade;
+use App\Model\Invoice\InvoiceCalculator;
+use App\Model\Invoice\InvoiceException;
+use App\Model\Invoice\InvoiceFacade;
+use App\Model\Order\OrderException;
+use App\Model\Order\OrderFacade;
+use App\Model\Tax\IncomeTaxFacade;
+use App\Model\Tax\TaxPeriod;
+use App\Model\Tax\VatFacade;
+use App\Model\Tax\VatSummary;
+use Nette\Database\Explorer;
+use Nette\Database\Table\ActiveRow;
+use Nette\Database\Table\Selection;
+
+
+/** MCP tools over the accounting model; every call is limited to companies of the token's user. */
+final class AccountingTools
+{
+	private const MaxLimit = 200;
+
+	/** @var array<string, Tool>|null */
+	private ?array $tools = null;
+
+
+	public function __construct(
+		private readonly Explorer $database,
+		private readonly CompanyFacade $companyFacade,
+		private readonly CustomerFacade $customerFacade,
+		private readonly InvoiceFacade $invoiceFacade,
+		private readonly OrderFacade $orderFacade,
+		private readonly ExpenseFacade $expenseFacade,
+		private readonly VatFacade $vatFacade,
+		private readonly IncomeTaxFacade $incomeTaxFacade,
+		private readonly AresClient $ares,
+	) {
+	}
+
+
+	/** @return array<string, Tool> tools available for the context (write tools only with write scope) */
+	public function getTools(McpContext $context): array
+	{
+		$this->tools ??= $this->define();
+		return array_filter($this->tools, fn(Tool $tool): bool => !$tool->write || $context->canWrite());
+	}
+
+
+	/** @return array<string, Tool> */
+	private function define(): array
+	{
+		$companyId = ['company_id' => ['type' => 'integer', 'description' => 'ID společnosti (z list_companies); lze vynechat, má-li uživatel jedinou.']];
+		$paging = [
+			'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => self::MaxLimit, 'default' => 50],
+			'offset' => ['type' => 'integer', 'minimum' => 0, 'default' => 0],
+		];
+		$date = fn(string $description): array => ['type' => 'string', 'format' => 'date', 'description' => $description];
+		$items = [
+			'type' => 'array',
+			'minItems' => 1,
+			'items' => [
+				'type' => 'object',
+				'properties' => [
+					'description' => ['type' => 'string'],
+					'quantity' => ['type' => 'number', 'default' => 1],
+					'unit' => ['type' => 'string', 'description' => 'např. ks, hod'],
+					'unit_price' => ['type' => 'number', 'description' => 'Cena za jednotku bez DPH (u neplátce konečná)'],
+					'vat_rate' => ['type' => 'integer', 'enum' => InvoiceCalculator::VatRates, 'default' => 21],
+				],
+				'required' => ['description', 'unit_price'],
+			],
+		];
+
+		$tools = [
+			new Tool('list_companies', 'Seznam společností', 'Společnosti, ke kterým má uživatel přístup, s rolí a daňovým nastavením.',
+				['properties' => new \stdClass], false, fn(array $a, McpContext $c): array => $this->listCompanies($c)),
+
+			new Tool('get_overview', 'Přehled společnosti', 'Neuhrazené a po splatnosti faktury a náklady, náklady za rok, otevřené objednávky.',
+				['properties' => $companyId], false, fn(array $a, McpContext $c): array => $this->overview($this->company($a, $c))),
+
+			new Tool('list_customers', 'Seznam zákazníků', 'Zákazníci společnosti, volitelně hledání podle názvu, IČO, DIČ, e-mailu, obce.',
+				['properties' => $companyId + [
+					'search' => ['type' => 'string'],
+					'include_archived' => ['type' => 'boolean', 'default' => false],
+				] + $paging], false, fn(array $a, McpContext $c): array => $this->listCustomers($a, $c)),
+
+			new Tool('get_customer', 'Detail zákazníka', 'Všechny údaje zákazníka.',
+				['properties' => ['customer_id' => ['type' => 'integer']], 'required' => ['customer_id']], false,
+				fn(array $a, McpContext $c): array => self::customer($this->row('customers', $a['customer_id'] ?? null, $c))),
+
+			new Tool('lookup_ares', 'Vyhledat v ARES', 'Údaje firmy z registru ARES podle IČO (název, DIČ, plátce DPH, sídlo).',
+				['properties' => ['ico' => ['type' => 'string', 'pattern' => '^\d{8}$']], 'required' => ['ico']], false,
+				fn(array $a, McpContext $c): array => $this->ares->find(self::string($a, 'ico')) ?? throw new ToolException('IČO jsem v ARES nenašel.')),
+
+			new Tool('list_invoices', 'Seznam faktur', 'Vydané faktury. filter: unpaid | overdue | paid | cancelled; year podle data vystavení.',
+				['properties' => $companyId + [
+					'filter' => ['type' => 'string', 'enum' => array_values(array_filter(array_keys(InvoiceFacade::Filters)))],
+					'search' => ['type' => 'string', 'description' => 'Číslo faktury nebo odběratel'],
+					'year' => ['type' => 'integer'],
+				] + $paging], false, fn(array $a, McpContext $c): array => $this->listInvoices($a, $c)),
+
+			new Tool('get_invoice', 'Detail faktury', 'Faktura s položkami, rekapitulací DPH, údaji dodavatele a odběratele a navázanými objednávkami.',
+				['properties' => ['invoice_id' => ['type' => 'integer']], 'required' => ['invoice_id']], false,
+				fn(array $a, McpContext $c): array => $this->invoiceDetail($this->row('invoices', $a['invoice_id'] ?? null, $c))),
+
+			new Tool('list_orders', 'Seznam objednávek', 'Přijaté objednávky. filter: open | invoiced | cancelled.',
+				['properties' => $companyId + [
+					'filter' => ['type' => 'string', 'enum' => array_values(array_filter(array_keys(OrderFacade::Filters)))],
+					'search' => ['type' => 'string'],
+				] + $paging], false, fn(array $a, McpContext $c): array => $this->listOrders($a, $c)),
+
+			new Tool('get_order', 'Detail objednávky', 'Objednávka s položkami, fakturami, náklady a ziskem.',
+				['properties' => ['order_id' => ['type' => 'integer']], 'required' => ['order_id']], false,
+				fn(array $a, McpContext $c): array => $this->orderDetail($this->row('orders', $a['order_id'] ?? null, $c))),
+
+			new Tool('list_expenses', 'Seznam nákladů', 'Náklady (přijaté doklady). filter: unpaid | overdue | paid; category viz get_expense.',
+				['properties' => $companyId + [
+					'filter' => ['type' => 'string', 'enum' => array_values(array_filter(array_keys(ExpenseFacade::Filters)))],
+					'category' => ['type' => 'string', 'enum' => array_keys(ExpenseFacade::Categories)],
+					'search' => ['type' => 'string'],
+					'year' => ['type' => 'integer'],
+				] + $paging], false, fn(array $a, McpContext $c): array => $this->listExpenses($a, $c)),
+
+			new Tool('get_expense', 'Detail nákladu', 'Všechny údaje nákladu včetně částek po sazbách DPH.',
+				['properties' => ['expense_id' => ['type' => 'integer']], 'required' => ['expense_id']], false,
+				fn(array $a, McpContext $c): array => self::expense($this->row('expenses', $a['expense_id'] ?? null, $c), detail: true)),
+
+			new Tool('get_vat_return', 'DPH za období', 'Přiznání k DPH a podklady kontrolního hlášení za období (YYYY-MM nebo YYYY-Qn dle nastavení).',
+				['properties' => $companyId + ['period' => ['type' => 'string', 'pattern' => '^\d{4}-(0[1-9]|1[0-2]|Q[1-4])$']], 'required' => ['period']],
+				false, fn(array $a, McpContext $c): array => $this->vatReturn($a, $c)),
+
+			new Tool('get_income_tax', 'Podklad k dani z příjmů', 'Roční odhad: příjmy, výdaje po kategoriích, základ a daň.',
+				['properties' => $companyId + ['year' => ['type' => 'integer']], 'required' => ['year']], false,
+				fn(array $a, McpContext $c): array => $this->incomeTax($a, $c)),
+
+			// Write tools (token with write scope)
+			new Tool('create_customer', 'Založit zákazníka', 'Nový zákazník. Stačí IČO – chybějící údaje se doplní z ARES.',
+				['properties' => $companyId + [
+					'ico' => ['type' => 'string'], 'name' => ['type' => 'string'], 'dic' => ['type' => 'string'],
+					'vat_payer' => ['type' => 'boolean'], 'street' => ['type' => 'string'], 'city' => ['type' => 'string'],
+					'zip' => ['type' => 'string'], 'country' => ['type' => 'string', 'default' => 'CZ'],
+					'email' => ['type' => 'string'], 'phone' => ['type' => 'string'], 'contact_person' => ['type' => 'string'],
+					'due_days' => ['type' => 'integer'], 'note' => ['type' => 'string'],
+				]], true, fn(array $a, McpContext $c): array => $this->createCustomer($a, $c)),
+
+			new Tool('create_invoice', 'Vystavit fakturu', 'Vystaví fakturu zákazníkovi. Bez data vystavení = dnes, bez splatnosti = dle zákazníka/společnosti.',
+				['properties' => $companyId + [
+					'customer_id' => ['type' => 'integer'],
+					'items' => $items,
+					'issue_date' => $date('Datum vystavení'),
+					'taxable_date' => $date('DUZP (plátce DPH)'),
+					'due_date' => $date('Datum splatnosti'),
+					'payment_method' => ['type' => 'string', 'enum' => array_keys(InvoiceFacade::PaymentMethods), 'default' => 'transfer'],
+					'note' => ['type' => 'string', 'description' => 'Text na faktuře'],
+					'order_ids' => ['type' => 'array', 'items' => ['type' => 'integer'], 'description' => 'Navázané objednávky'],
+				], 'required' => ['customer_id', 'items']], true, fn(array $a, McpContext $c): array => $this->createInvoice($a, $c)),
+
+			new Tool('mark_invoice_paid', 'Označit fakturu jako uhrazenou', 'Neuhrazenou fakturu označí jako uhrazenou (výchozí datum dnes).',
+				['properties' => ['invoice_id' => ['type' => 'integer'], 'paid_at' => $date('Datum úhrady')], 'required' => ['invoice_id']], true,
+				fn(array $a, McpContext $c): array => $this->markInvoicePaid($a, $c)),
+
+			new Tool('create_order', 'Založit objednávku', 'Nová přijatá objednávka zákazníka.',
+				['properties' => $companyId + [
+					'customer_id' => ['type' => 'integer'],
+					'items' => $items,
+					'order_date' => $date('Datum objednávky (výchozí dnes)'),
+					'delivery_date' => $date('Termín dodání'),
+					'customer_reference' => ['type' => 'string', 'description' => 'Číslo objednávky zákazníka'],
+					'note' => ['type' => 'string'],
+				], 'required' => ['customer_id', 'items']], true, fn(array $a, McpContext $c): array => $this->createOrder($a, $c)),
+
+			new Tool('invoice_orders', 'Vyfakturovat objednávky', 'Jednou fakturou vyfakturuje celé otevřené objednávky jednoho zákazníka.',
+				['properties' => ['order_ids' => ['type' => 'array', 'items' => ['type' => 'integer'], 'minItems' => 1]], 'required' => ['order_ids']], true,
+				fn(array $a, McpContext $c): array => $this->invoiceOrders($a, $c)),
+
+			new Tool('create_expense', 'Přidat náklad', 'Nový náklad. Plátce DPH zadává base_21/vat_21, base_12/vat_12, base_0; neplátce total.',
+				['properties' => $companyId + [
+					'supplier_name' => ['type' => 'string'], 'supplier_ico' => ['type' => 'string'], 'supplier_dic' => ['type' => 'string'],
+					'document_number' => ['type' => 'string'], 'variable_symbol' => ['type' => 'string'],
+					'category' => ['type' => 'string', 'enum' => array_keys(ExpenseFacade::Categories), 'default' => 'other'],
+					'description' => ['type' => 'string'],
+					'issue_date' => $date('Datum vystavení (výchozí dnes)'), 'taxable_date' => $date('DUZP'), 'due_date' => $date('Splatnost'),
+					'paid_at' => $date('Uhrazeno dne'),
+					'payment_method' => ['type' => 'string', 'enum' => array_keys(InvoiceFacade::PaymentMethods)],
+					'base_21' => ['type' => 'number'], 'vat_21' => ['type' => 'number', 'description' => 'Výchozí 21 % ze základu'],
+					'base_12' => ['type' => 'number'], 'vat_12' => ['type' => 'number', 'description' => 'Výchozí 12 % ze základu'],
+					'base_0' => ['type' => 'number'], 'total' => ['type' => 'number', 'description' => 'Jen u neplátce DPH'],
+					'order_id' => ['type' => 'integer'], 'note' => ['type' => 'string'],
+				], 'required' => ['supplier_name']], true, fn(array $a, McpContext $c): array => $this->createExpense($a, $c)),
+
+			new Tool('mark_expense_paid', 'Označit náklad jako uhrazený', 'Nastaví datum úhrady nákladu (výchozí dnes).',
+				['properties' => ['expense_id' => ['type' => 'integer'], 'paid_at' => $date('Datum úhrady')], 'required' => ['expense_id']], true,
+				fn(array $a, McpContext $c): array => $this->markExpensePaid($a, $c)),
+		];
+
+		$result = [];
+		foreach ($tools as $tool) {
+			$result[$tool->name] = $tool;
+		}
+		return $result;
+	}
+
+
+	// ---- read ----
+
+	/** @return array<string, mixed> */
+	private function listCompanies(McpContext $c): array
+	{
+		$companies = [];
+		foreach ($this->companyFacade->findByUser($c->userId) as $company) {
+			$companies[] = [
+				'id' => (int) $company['id'],
+				'name' => $company['name'],
+				'ico' => $company['ico'],
+				'dic' => $company['dic'],
+				'vat_payer' => (bool) $company['vat_payer'],
+				'vat_period' => $company['vat_payer'] ? $company['vat_period'] : null,
+				'legal_form' => $company['legal_form'],
+				'role' => $this->companyFacade->getRole((int) $company['id'], $c->userId),
+			];
+		}
+		return ['companies' => $companies];
+	}
+
+
+	/** @return array<string, mixed> */
+	private function overview(ActiveRow $company): array
+	{
+		$id = (int) $company['id'];
+		return [
+			'company' => ['id' => $id, 'name' => $company['name']],
+			'invoices' => $this->invoiceFacade->getStats($id),
+			'expenses' => $this->expenseFacade->getStats($id),
+			'open_orders' => $this->orderFacade->countOpen($id),
+		];
+	}
+
+
+	/**
+	 * @param array<string, mixed> $a
+	 * @return array<string, mixed>
+	 */
+	private function listCustomers(array $a, McpContext $c): array
+	{
+		$company = $this->company($a, $c);
+		$selection = $this->customerFacade->findByCompany((int) $company['id'], self::string($a, 'search'), (bool) ($a['include_archived'] ?? false));
+		return $this->page($selection, $a, fn(ActiveRow $r): array => self::customer($r, detail: false));
+	}
+
+
+	/**
+	 * @param array<string, mixed> $a
+	 * @return array<string, mixed>
+	 */
+	private function listInvoices(array $a, McpContext $c): array
+	{
+		$company = $this->company($a, $c);
+		$selection = $this->invoiceFacade->findByCompany((int) $company['id'], self::string($a, 'search'), self::string($a, 'filter'));
+		if (isset($a['year'])) {
+			$selection->where('YEAR(issue_date) = ?', (int) $a['year']);
+		}
+		return $this->page($selection, $a, self::invoice(...));
+	}
+
+
+	/** @return array<string, mixed> */
+	private function invoiceDetail(ActiveRow $invoice): array
+	{
+		$doc = $this->invoiceFacade->getDocument($invoice);
+		return self::invoice($invoice) + [
+			'supplier' => $doc->supplier,
+			'customer' => $doc->customer,
+			'items' => array_map(self::item(...), $doc->items),
+			'vat_recap' => array_values(array_map(fn($row): array => [
+				'rate' => (int) $row->rate,
+				'base' => $row->base / 100,
+				'vat' => $row->vat / 100,
+				'total' => $row->total / 100,
+			], $doc->totals->recap)),
+			'orders' => array_values(array_map(
+				fn(ActiveRow $o): array => ['id' => (int) $o['id'], 'number' => $o['number']],
+				$this->invoiceFacade->getOrders((int) $invoice['id'])->fetchAll(),
+			)),
+		];
+	}
+
+
+	/**
+	 * @param array<string, mixed> $a
+	 * @return array<string, mixed>
+	 */
+	private function listOrders(array $a, McpContext $c): array
+	{
+		$company = $this->company($a, $c);
+		$selection = $this->orderFacade->findByCompany((int) $company['id'], self::string($a, 'search'), self::string($a, 'filter'));
+		return $this->page($selection, $a, self::order(...));
+	}
+
+
+	/** @return array<string, mixed> */
+	private function orderDetail(ActiveRow $order): array
+	{
+		$id = (int) $order['id'];
+		$invoices = $this->orderFacade->getInvoices($id)->fetchAll();
+		$expenses = $this->expenseFacade->findByOrder((int) $order['company_id'], $id)->fetchAll();
+		$revenue = 0.0;
+		foreach ($invoices as $invoice) {
+			$revenue += $invoice['status'] === InvoiceFacade::StatusCancelled ? 0 : (float) $invoice['total_base'];
+		}
+		$costs = array_sum(array_map(fn(ActiveRow $e): float => (float) $e['total_base'], $expenses));
+
+		return self::order($order) + [
+			'items' => array_map(self::item(...), array_values($this->orderFacade->getItems($id)->fetchAll())),
+			'invoices' => array_map(self::invoice(...), array_values($invoices)),
+			'expenses' => array_map(fn(ActiveRow $e): array => self::expense($e), array_values($expenses)),
+			'invoiced_total' => $this->orderFacade->getInvoicedTotal($id),
+			'profit_without_vat' => ['revenue' => $revenue, 'costs' => $costs, 'profit' => $revenue - $costs],
+		];
+	}
+
+
+	/**
+	 * @param array<string, mixed> $a
+	 * @return array<string, mixed>
+	 */
+	private function listExpenses(array $a, McpContext $c): array
+	{
+		$company = $this->company($a, $c);
+		$selection = $this->expenseFacade->findByCompany(
+			(int) $company['id'],
+			self::string($a, 'search'),
+			self::string($a, 'filter'),
+			self::string($a, 'category'),
+		);
+		if (isset($a['year'])) {
+			$selection->where('YEAR(issue_date) = ?', (int) $a['year']);
+		}
+		return $this->page($selection, $a, fn(ActiveRow $r): array => self::expense($r));
+	}
+
+
+	/**
+	 * @param array<string, mixed> $a
+	 * @return array<string, mixed>
+	 */
+	private function vatReturn(array $a, McpContext $c): array
+	{
+		$company = $this->company($a, $c);
+		if (!$company['vat_payer']) {
+			throw new ToolException('Společnost není plátce DPH.');
+		}
+		$period = TaxPeriod::fromKey(self::string($a, 'period')) ?? throw new ToolException('Neplatné období (YYYY-MM nebo YYYY-Qn).');
+		if (($period->quarter !== null) !== ($company['vat_period'] === 'quarter')) {
+			throw new ToolException('Společnost má zdaňovací období ' . ($company['vat_period'] === 'quarter' ? 'čtvrtletí (YYYY-Qn).' : 'měsíc (YYYY-MM).'));
+		}
+
+		$s = $this->vatFacade->summary((int) $company['id'], $period);
+		$czk = VatSummary::czk(...);
+		$sum = fn(array $p): array => array_map(fn(int $v): float => $v / 100, $p);
+		$row = fn($r): array => ['dic' => 'CZ' . $r->dic, 'number' => $r->number, 'date' => $r->date->format('Y-m-d'),
+			'base21' => $r->base21 / 100, 'vat21' => $r->vat21 / 100, 'base12' => $r->base12 / 100, 'vat12' => $r->vat12 / 100];
+
+		return [
+			'period' => $period->key(),
+			'label' => $period->label(),
+			'deadline' => $period->to()->modify('+24 days')->format('Y-m-d'),
+			'rows' => [
+				'1' => ['base' => $czk($s->outBase21), 'vat' => $czk($s->outVat21)],
+				'2' => ['base' => $czk($s->outBase12), 'vat' => $czk($s->outVat12)],
+				'40' => ['base' => $czk($s->inBase21), 'vat' => $czk($s->inVat21)],
+				'41' => ['base' => $czk($s->inBase12), 'vat' => $czk($s->inVat12)],
+				'62' => $s->outputVat(),
+				'63' => $s->inputVat(),
+			],
+			'result' => $s->result(),
+			'result_meaning' => $s->result() >= 0 ? 'vlastní daňová povinnost' : 'nadměrný odpočet',
+			'control_statement' => [
+				'A4' => array_map($row, $s->a4), 'A5' => $sum($s->a5),
+				'B2' => array_map($row, $s->b2), 'B3' => $sum($s->b3),
+			],
+			'invoice_count' => $s->invoiceCount,
+			'expense_count' => $s->expenseCount,
+			'warnings' => $s->warnings,
+		];
+	}
+
+
+	/**
+	 * @param array<string, mixed> $a
+	 * @return array<string, mixed>
+	 */
+	private function incomeTax(array $a, McpContext $c): array
+	{
+		$s = $this->incomeTaxFacade->summary($this->company($a, $c), (int) ($a['year'] ?? 0));
+		return [
+			'year' => (int) ($a['year'] ?? 0),
+			'basis' => $s->person ? 'OSVČ – podle data úhrady' : 'právnická osoba – podle DUZP',
+			'flat_expenses_percent' => $s->flatPercent,
+			'revenue' => $s->revenue,
+			'unpaid_revenue' => $s->unpaidRevenue,
+			'expenses_by_category' => $s->expenses,
+			'actual_expenses' => $s->actualExpenses,
+			'claimed_expenses' => $s->claimedExpenses,
+			'base' => $s->base,
+			'rounded_base' => $s->roundedBase,
+			'rate_percent' => $s->rate,
+			'tax' => $s->tax,
+			'taxpayer_credit' => $s->credit,
+			'estimated_tax' => $s->taxAfterCredit(),
+			'note' => 'Odhad bez odpisů, nedaňových nákladů, dalších slev a pojištění.',
+		];
+	}
+
+
+	// ---- write ----
+
+	/**
+	 * @param array<string, mixed> $a
+	 * @return array<string, mixed>
+	 */
+	private function createCustomer(array $a, McpContext $c): array
+	{
+		$company = $this->company($a, $c);
+		$data = array_filter($a, fn($v): bool => $v !== null && $v !== '');
+		unset($data['company_id']);
+
+		$ico = isset($data['ico']) ? CzechIdentifiers::normalizeIco((string) $data['ico']) : null;
+		if ($ico !== null) {
+			if (!CzechIdentifiers::isValidIco($ico)) {
+				throw new ToolException('IČO není platné.');
+			}
+			$ares = $this->ares->find($ico);
+			if ($ares) {
+				$data += ['name' => $ares['name'], 'dic' => $ares['dic'], 'vat_payer' => $ares['vatPayer'],
+					'street' => $ares['street'], 'city' => $ares['city'], 'zip' => $ares['zip']];
+			}
+			$data['ico'] = $ico;
+		}
+		foreach (['name' => 'název', 'street' => 'ulici', 'city' => 'obec', 'zip' => 'PSČ'] as $key => $label) {
+			if (empty($data[$key])) {
+				throw new ToolException("Chybí $label zákazníka (nebo zadejte IČO pro načtení z ARES).");
+			}
+		}
+		$data += ['country' => 'CZ', 'vat_payer' => false];
+
+		try {
+			$id = $this->customerFacade->create((int) $company['id'], $data);
+		} catch (DuplicateCustomerException) {
+			throw new ToolException('Zákazník s tímto IČO už existuje.');
+		}
+		return self::customer($this->customerFacade->get((int) $company['id'], $id) ?? throw new ToolException('Zákazník se neuložil.'));
+	}
+
+
+	/**
+	 * @param array<string, mixed> $a
+	 * @return array<string, mixed>
+	 */
+	private function createInvoice(array $a, McpContext $c): array
+	{
+		$company = $this->company($a, $c);
+		$data = [
+			'customer_id' => (int) ($a['customer_id'] ?? 0),
+			'issue_date' => self::date($a, 'issue_date') ?? new \DateTimeImmutable('today'),
+			'taxable_date' => self::date($a, 'taxable_date'),
+			'due_date' => self::date($a, 'due_date'),
+			'payment_method' => self::string($a, 'payment_method') ?: 'transfer',
+			'note' => self::string($a, 'note'),
+		];
+		if (isset($a['order_ids']) && is_array($a['order_ids'])) {
+			$data['order_ids'] = array_map('intval', $a['order_ids']);
+		}
+
+		try {
+			$id = $this->invoiceFacade->save((int) $company['id'], null, $data, self::items($a));
+		} catch (InvoiceException $e) {
+			throw new ToolException($e->getMessage());
+		}
+		return $this->invoiceDetail($this->invoiceFacade->get((int) $company['id'], $id) ?? throw new ToolException('Faktura se neuložila.'));
+	}
+
+
+	/**
+	 * @param array<string, mixed> $a
+	 * @return array<string, mixed>
+	 */
+	private function markInvoicePaid(array $a, McpContext $c): array
+	{
+		$invoice = $this->row('invoices', $a['invoice_id'] ?? null, $c);
+		try {
+			$this->invoiceFacade->markPaid((int) $invoice['company_id'], (int) $invoice['id'], self::date($a, 'paid_at') ?? new \DateTimeImmutable('today'));
+		} catch (InvoiceException $e) {
+			throw new ToolException($e->getMessage());
+		}
+		return self::invoice($this->row('invoices', $invoice['id'], $c));
+	}
+
+
+	/**
+	 * @param array<string, mixed> $a
+	 * @return array<string, mixed>
+	 */
+	private function createOrder(array $a, McpContext $c): array
+	{
+		$company = $this->company($a, $c);
+		try {
+			$id = $this->orderFacade->save((int) $company['id'], null, [
+				'customer_id' => (int) ($a['customer_id'] ?? 0),
+				'order_date' => self::date($a, 'order_date') ?? new \DateTimeImmutable('today'),
+				'delivery_date' => self::date($a, 'delivery_date'),
+				'customer_reference' => self::string($a, 'customer_reference'),
+				'note' => self::string($a, 'note'),
+			], self::items($a));
+		} catch (OrderException $e) {
+			throw new ToolException($e->getMessage());
+		}
+		return $this->orderDetail($this->orderFacade->get((int) $company['id'], $id) ?? throw new ToolException('Objednávka se neuložila.'));
+	}
+
+
+	/**
+	 * @param array<string, mixed> $a
+	 * @return array<string, mixed>
+	 */
+	private function invoiceOrders(array $a, McpContext $c): array
+	{
+		$ids = array_values(array_map('intval', is_array($a['order_ids'] ?? null) ? $a['order_ids'] : []));
+		if (!$ids) {
+			throw new ToolException('Zadejte order_ids.');
+		}
+		$first = $this->row('orders', $ids[0], $c);
+		try {
+			$invoiceId = $this->orderFacade->createInvoice((int) $first['company_id'], $ids);
+		} catch (OrderException $e) {
+			throw new ToolException($e->getMessage());
+		}
+		return $this->invoiceDetail($this->row('invoices', $invoiceId, $c));
+	}
+
+
+	/**
+	 * @param array<string, mixed> $a
+	 * @return array<string, mixed>
+	 */
+	private function createExpense(array $a, McpContext $c): array
+	{
+		$company = $this->company($a, $c);
+		$data = $a;
+		unset($data['company_id']);
+		foreach (['issue_date', 'taxable_date', 'due_date', 'paid_at'] as $key) {
+			$data[$key] = self::date($a, $key);
+		}
+		$data['issue_date'] ??= new \DateTimeImmutable('today');
+		foreach ([21 => 'vat_21', 12 => 'vat_12'] as $rate => $vat) {
+			$base = $a['base_' . $rate] ?? null;
+			if (is_numeric($base) && !isset($a[$vat])) {
+				$data[$vat] = round((float) $base * $rate / 100, 2);
+			}
+		}
+
+		try {
+			$id = $this->expenseFacade->save((int) $company['id'], null, $data);
+		} catch (ExpenseException $e) {
+			throw new ToolException($e->getMessage());
+		}
+		return self::expense($this->expenseFacade->get((int) $company['id'], $id) ?? throw new ToolException('Náklad se neuložil.'), detail: true);
+	}
+
+
+	/**
+	 * @param array<string, mixed> $a
+	 * @return array<string, mixed>
+	 */
+	private function markExpensePaid(array $a, McpContext $c): array
+	{
+		$expense = $this->row('expenses', $a['expense_id'] ?? null, $c);
+		$this->expenseFacade->markPaid((int) $expense['company_id'], (int) $expense['id'], self::date($a, 'paid_at') ?? new \DateTimeImmutable('today'));
+		return self::expense($this->row('expenses', $expense['id'], $c));
+	}
+
+
+	// ---- helpers ----
+
+	/** @param array<string, mixed> $a */
+	private function company(array $a, McpContext $c): ActiveRow
+	{
+		if (isset($a['company_id'])) {
+			return $this->companyFacade->getForUser((int) $a['company_id'], $c->userId)
+				?? throw new ToolException('Společnost nenalezena nebo k ní nemáte přístup.');
+		}
+		$companies = $this->companyFacade->findByUser($c->userId)->fetchAll();
+		if (count($companies) !== 1) {
+			throw new ToolException(count($companies) ? 'Uživatel má více společností – zadejte company_id (viz list_companies).' : 'Uživatel nemá žádnou společnost.');
+		}
+		return reset($companies);
+	}
+
+
+	/** A row of a company-scoped table, only within the user's companies. */
+	private function row(string $table, mixed $id, McpContext $c): ActiveRow
+	{
+		$companyIds = array_keys($this->companyFacade->findByUser($c->userId)->fetchPairs('id', 'id'));
+		return $this->database->table($table)
+			->where('id', is_numeric($id) ? (int) $id : 0)
+			->where('company_id', $companyIds ?: [0])
+			->fetch()
+			?? throw new ToolException('Záznam nenalezen nebo k němu nemáte přístup.');
+	}
+
+
+	/**
+	 * @param Selection<ActiveRow> $selection
+	 * @param array<string, mixed> $a
+	 * @return array<string, mixed>
+	 */
+	private function page(Selection $selection, array $a, callable $map): array
+	{
+		$limit = max(1, min(self::MaxLimit, (int) ($a['limit'] ?? 50)));
+		$offset = max(0, (int) ($a['offset'] ?? 0));
+		$total = (clone $selection)->count('*');
+		$items = array_map($map, array_values($selection->limit($limit, $offset)->fetchAll()));
+		return ['total' => $total, 'offset' => $offset, 'items' => $items];
+	}
+
+
+	/**
+	 * @param array<string, mixed> $a
+	 * @return list<array<string, mixed>>
+	 */
+	private static function items(array $a): array
+	{
+		$items = [];
+		foreach (is_array($a['items'] ?? null) ? $a['items'] : [] as $item) {
+			if (!is_array($item) || trim((string) ($item['description'] ?? '')) === '' || !is_numeric($item['unit_price'] ?? null)) {
+				throw new ToolException('Každá položka potřebuje description a unit_price.');
+			}
+			$items[] = [
+				'description' => (string) $item['description'],
+				'quantity' => is_numeric($item['quantity'] ?? null) ? (float) $item['quantity'] : 1.0,
+				'unit' => (string) ($item['unit'] ?? ''),
+				'unit_price' => (float) $item['unit_price'],
+				'vat_rate' => (int) ($item['vat_rate'] ?? 21),
+			];
+		}
+		return $items;
+	}
+
+
+	/** @param array<string, mixed> $a */
+	private static function string(array $a, string $key): string
+	{
+		return is_scalar($a[$key] ?? null) ? trim((string) $a[$key]) : '';
+	}
+
+
+	/** @param array<string, mixed> $a */
+	private static function date(array $a, string $key): ?\DateTimeImmutable
+	{
+		$value = self::string($a, $key);
+		if ($value === '') {
+			return null;
+		}
+		$date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+		return $date ?: throw new ToolException("Neplatné datum $key (očekávám YYYY-MM-DD).");
+	}
+
+
+	private static function dateOut(mixed $value): ?string
+	{
+		return $value instanceof \DateTimeInterface ? $value->format('Y-m-d') : null;
+	}
+
+
+	/** @return array<string, mixed> */
+	private static function customer(ActiveRow $r, bool $detail = true): array
+	{
+		$data = [
+			'id' => (int) $r['id'], 'company_id' => (int) $r['company_id'], 'name' => $r['name'], 'ico' => $r['ico'], 'dic' => $r['dic'],
+			'vat_payer' => (bool) $r['vat_payer'], 'city' => $r['city'], 'email' => $r['email'],
+			'archived' => $r['archived_at'] !== null,
+		];
+		if ($detail) {
+			$data += array_intersect_key($r->toArray(), array_flip([
+				'street', 'zip', 'country', 'phone', 'contact_person', 'due_days', 'note',
+				'delivery_name', 'delivery_street', 'delivery_city', 'delivery_zip', 'delivery_country',
+			]));
+		}
+		return $data;
+	}
+
+
+	/** @return array<string, mixed> */
+	private static function invoice(ActiveRow $r): array
+	{
+		return [
+			'id' => (int) $r['id'], 'company_id' => (int) $r['company_id'], 'number' => $r['number'], 'variable_symbol' => $r['variable_symbol'],
+			'status' => $r['status'], 'overdue' => InvoiceFacade::isOverdue($r),
+			'customer_id' => $r['customer_id'], 'customer_name' => $r['customer_name'],
+			'issue_date' => self::dateOut($r['issue_date']), 'taxable_date' => self::dateOut($r['taxable_date']),
+			'due_date' => self::dateOut($r['due_date']), 'paid_at' => self::dateOut($r['paid_at']),
+			'payment_method' => $r['payment_method'], 'currency' => $r['currency'], 'vat_payer' => (bool) $r['vat_payer'],
+			'total_base' => (float) $r['total_base'], 'total_vat' => (float) $r['total_vat'], 'total' => (float) $r['total'],
+			'note' => $r['note'],
+		];
+	}
+
+
+	/** @return array<string, mixed> */
+	private static function order(ActiveRow $r): array
+	{
+		return [
+			'id' => (int) $r['id'], 'company_id' => (int) $r['company_id'], 'number' => $r['number'], 'status' => $r['status'],
+			'customer_id' => $r['customer_id'], 'customer_name' => $r['customer_name'], 'customer_reference' => $r['customer_reference'],
+			'order_date' => self::dateOut($r['order_date']), 'delivery_date' => self::dateOut($r['delivery_date']),
+			'total_base' => (float) $r['total_base'], 'total' => (float) $r['total'], 'note' => $r['note'],
+		];
+	}
+
+
+	/** @return array<string, mixed> */
+	private static function expense(ActiveRow $r, bool $detail = false): array
+	{
+		$data = [
+			'id' => (int) $r['id'], 'company_id' => (int) $r['company_id'], 'number' => $r['number'],
+			'supplier_name' => $r['supplier_name'], 'document_number' => $r['document_number'],
+			'category' => $r['category'], 'category_label' => ExpenseFacade::Categories[$r['category']] ?? null,
+			'description' => $r['description'], 'issue_date' => self::dateOut($r['issue_date']),
+			'due_date' => self::dateOut($r['due_date']), 'paid_at' => self::dateOut($r['paid_at']),
+			'overdue' => ExpenseFacade::isOverdue($r), 'order_id' => $r['order_id'],
+			'total_base' => (float) $r['total_base'], 'total' => (float) $r['total'], 'has_attachment' => $r['attachment'] !== null,
+		];
+		if ($detail) {
+			$data += [
+				'supplier_ico' => $r['supplier_ico'], 'supplier_dic' => $r['supplier_dic'], 'variable_symbol' => $r['variable_symbol'],
+				'taxable_date' => self::dateOut($r['taxable_date']), 'payment_method' => $r['payment_method'],
+				'base_21' => (float) $r['base_21'], 'vat_21' => (float) $r['vat_21'], 'base_12' => (float) $r['base_12'],
+				'vat_12' => (float) $r['vat_12'], 'base_0' => (float) $r['base_0'], 'total_vat' => (float) $r['total_vat'],
+				'note' => $r['note'], 'categories' => ExpenseFacade::Categories,
+			];
+		}
+		return $data;
+	}
+
+
+	/** @return array<string, mixed> */
+	private static function item(ActiveRow $r): array
+	{
+		return [
+			'description' => $r['description'], 'quantity' => (float) $r['quantity'], 'unit' => $r['unit'],
+			'unit_price' => (float) $r['unit_price'], 'vat_rate' => (float) $r['vat_rate'], 'total_base' => (float) $r['total_base'],
+		];
+	}
+}

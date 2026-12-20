@@ -2,6 +2,7 @@
 
 namespace App\Presentation\Profile;
 
+use App\Model\Api\ApiTokenFacade;
 use App\Model\Company\CompanyFacade;
 use App\Model\DuplicateEmailException;
 use App\Model\UserFacade;
@@ -17,6 +18,7 @@ final class ProfilePresenter extends SecuredPresenter
 {
 	public function __construct(
 		private readonly UserFacade $userFacade,
+		private readonly ApiTokenFacade $apiTokens,
 	) {
 		parent::__construct();
 	}
@@ -39,6 +41,41 @@ final class ProfilePresenter extends SecuredPresenter
 		}
 		$this->template->companies = $companies;
 		$this->template->roles = CompanyFacade::Roles;
+
+		$this->template->apiToken = $this->apiTokens->getForUser($userId);
+		$this->template->scopes = ApiTokenFacade::Scopes;
+		$this->template->mcpUrl = $this->link('//:Mcp:');
+		// The plain token is shown only once, right after it was generated
+		$section = $this->getSession('apiToken');
+		$this->template->newToken = $section->get('token');
+		$section->remove('token');
+	}
+
+
+	public function handleRevokeToken(): void
+	{
+		$this->apiTokens->revoke($this->getUserId());
+		$this->flashMessage('Token byl zrušen, MCP klienti s ním už nebudou fungovat.', 'success');
+		$this->redirect('this');
+	}
+
+
+	protected function createComponentApiTokenForm(): Form
+	{
+		$form = new Form;
+		$form->addSelect('scope', 'Oprávnění', ApiTokenFacade::Scopes)
+			->setDefaultValue($this->apiTokens->getForUser($this->getUserId())['scope'] ?? ApiTokenFacade::ScopeRead);
+		$form->addSubmit('send', $this->apiTokens->getForUser($this->getUserId()) ? 'Vygenerovat nový token' : 'Vytvořit token');
+
+		$form->onSuccess[] = function (Form $form, \stdClass $data): void {
+			$token = $this->apiTokens->generate($this->getUserId(), (string) $data->scope);
+			$section = $this->getSession('apiToken');
+			$section->set('token', $token);
+			$section->setExpiration('5 minutes');
+			$this->flashMessage('Token byl vytvořen. Zkopírujte si ho – znovu ho už neuvidíte.', 'success');
+			$this->redirect('this#mcp');
+		};
+		return $form;
 	}
 
 
