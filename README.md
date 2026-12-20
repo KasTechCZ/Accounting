@@ -56,7 +56,7 @@ docker compose down -v                   # smaže i data DB
 | Můj profil | `/profil` (odkaz = jméno v hlavičce) | jméno, e-mail (změna vyžaduje současné heslo), změna hesla – odhlásí ostatní zařízení; přehled mých společností a rolí |
 | Export | odkazy pod seznamem faktur a nákladů | za „vše“ nebo rok (jen roky s doklady, podle DUZP / data vystavení): CSV, nebo ZIP s CSV a doklady (faktury v PDF, přílohy nákladů) |
 | Daně | `/dane` | DPH po obdobích (měsíc / čtvrtletí dle nastavení společnosti): přehled řádků přiznání, XML přiznání k DPH (DPHDP3) a kontrolního hlášení (DPHKH1) pro EPO; roční podklad k dani z příjmů (PO podle DUZP, OSVČ podle úhrad, paušální výdaje) |
-| Zákazníci | `/zakaznici` | fakturační údaje, dodací adresa, výchozí splatnost; hledání, archivace (nemazat – budou na ně odkazovat faktury) |
+| Zákazníci | `/zakaznici` | fakturační údaje, dodací adresa, výchozí splatnost; hledání, archivace (nemazat – budou na ně odkazovat faktury); „Načíst z ARES“ podle IČO (název, DIČ, plátce DPH, sídlo) – i u společností |
 | Společnosti | `/spolecnosti` | správa společností uživatele (napříč všemi) |
 
 ## Databázové migrace

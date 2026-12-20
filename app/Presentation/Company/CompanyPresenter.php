@@ -92,6 +92,7 @@ final class CompanyPresenter extends SecuredPresenter
 	protected function createComponentCompanyForm(): Form
 	{
 		$form = new Form;
+		$form->setHtmlAttribute('data-ares-url', $this->link(':Ares:'));
 
 		$form->addGroup('Základní údaje');
 		SubjectFormFields::addName($form);

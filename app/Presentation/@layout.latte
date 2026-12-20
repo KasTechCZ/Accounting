@@ -41,6 +41,7 @@
 	{else}
 		{include content}
 	{/if}
+	<script n:if="$user->isLoggedIn()" src="{$basePath}/js/ares.js" defer></script>
 </body>
 </html>
 

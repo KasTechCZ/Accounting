@@ -17,7 +17,7 @@ final class AresClient
 	}
 
 
-	/** @return array{name: string, dic: ?string, street: ?string, city: ?string, zip: ?string}|null */
+	/** @return array{name: string, dic: ?string, vatPayer: bool, street: ?string, city: ?string, zip: ?string}|null */
 	public function find(string $ico): ?array
 	{
 		if (!CzechIdentifiers::isValidIco($ico)) {
@@ -44,15 +44,20 @@ final class AresClient
 		}
 
 		$seat = is_array($data['sidlo'] ?? null) ? $data['sidlo'] : [];
-		$number = implode('/', array_filter([$seat['cisloDomovni'] ?? null, $seat['cisloOrientacni'] ?? null]));
-		$street = trim(($seat['nazevUlice'] ?? $seat['nazevCastiObce'] ?? '') . ' ' . $number);
+		$orientation = isset($seat['cisloOrientacni']) ? $seat['cisloOrientacni'] . ($seat['cisloOrientacniPismeno'] ?? '') : null;
+		$number = implode('/', array_filter([$seat['cisloDomovni'] ?? null, $orientation]));
+		$street = trim(($seat['nazevUlice'] ?? $seat['nazevCastiObce'] ?? $seat['nazevObce'] ?? '') . ' ' . $number);
+		$city = $seat['nazevMestskehoObvodu'] ?? $seat['nazevObce'] ?? null;
+		$zip = isset($seat['psc']) ? str_pad((string) $seat['psc'], 5, '0', STR_PAD_LEFT) : null;
+		$registrations = is_array($data['seznamRegistraci'] ?? null) ? $data['seznamRegistraci'] : [];
 
 		return [
 			'name' => $data['obchodniJmeno'],
 			'dic' => is_string($data['dic'] ?? null) ? $data['dic'] : null,
+			'vatPayer' => ($registrations['stavZdrojeDph'] ?? null) === 'AKTIVNI',
 			'street' => $street !== '' ? $street : null,
-			'city' => is_string($seat['nazevObce'] ?? null) ? $seat['nazevObce'] : null,
-			'zip' => isset($seat['psc']) ? (string) $seat['psc'] : null,
+			'city' => is_string($city) ? $city : null,
+			'zip' => $zip !== null ? substr($zip, 0, 3) . ' ' . substr($zip, 3) : null,
 		];
 	}
 }

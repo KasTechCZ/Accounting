@@ -435,3 +435,7 @@ ul.notice-warning { padding-left: 1.8rem; }
 .kh-grid { display: grid; gap: 1rem; }
 .kh-table th[colspan] { color: var(--text); text-transform: none; letter-spacing: 0; }
 .section-title { margin: 2rem 0 .5rem; }
+
+/* ARES lookup next to IČO */
+.ares-button { margin-top: .4rem; padding: .3rem .8rem; font-size: .8125rem; }
+.ares-status { display: block; color: var(--muted); font-size: .8125rem; margin-top: .25rem; }
