@@ -6,6 +6,10 @@
 
 	<title>{ifset title}{include title|stripHtml} | {/ifset}Účetnictví</title>
 
+	<link rel="icon" href="{$basePath}/favicon.ico" sizes="any">
+	<link rel="icon" href="{$basePath}/favicon.svg" type="image/svg+xml">
+	<link rel="apple-touch-icon" href="{$basePath}/apple-touch-icon.png">
+	<meta name="theme-color" content="#153f66">
 	<link rel="stylesheet" href="{$basePath}/css/style.css">
 	{asset? 'main.js'}
 </head>
@@ -16,7 +20,8 @@
 			<a n:href=":Home:" class="brand-link">Účetnictví</a>
 			{ifset $userCompanies}{include companySwitcher}{/ifset}
 			<a n:href=":Home:" n:class="$presenter->isLinkCurrent(':Home:*') ? active">Přehled</a>
-			<a n:href=":Company:" n:class="$presenter->isLinkCurrent(':Company:*') ? active">Společnosti</a>
+			<a n:href=":Invoice:" n:class="$presenter->isLinkCurrent(':Invoice:*') ? active" n:ifset="$currentCompany">Faktury</a>
+			<a n:href=":Customer:" n:class="$presenter->isLinkCurrent(':Customer:*') ? active" n:ifset="$currentCompany">Zákazníci</a>
 		</nav>
 		<span>
 			{$user->getIdentity()?->getData()['name'] ?? ''}

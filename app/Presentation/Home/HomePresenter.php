@@ -2,6 +2,7 @@
 
 namespace App\Presentation\Home;
 
+use App\Model\Invoice\InvoiceFacade;
 use App\Presentation\Accessory\CompanyScopedPresenter;
 
 
@@ -10,8 +11,16 @@ use App\Presentation\Accessory\CompanyScopedPresenter;
  */
 final class HomePresenter extends CompanyScopedPresenter
 {
+	public function __construct(
+		private readonly InvoiceFacade $invoiceFacade,
+	) {
+		parent::__construct();
+	}
+
+
 	public function renderDefault(): void
 	{
-		$this->template->company = $this->company;
+		$this->template->stats = $this->invoiceFacade->getStats($this->getCompanyId());
+		$this->template->latestInvoices = $this->invoiceFacade->findByCompany($this->getCompanyId())->limit(5);
 	}
 }

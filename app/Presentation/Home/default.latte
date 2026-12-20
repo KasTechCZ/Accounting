@@ -1,9 +1,52 @@
+{import '../Invoice/@status.latte'}
+
 {block content}
 <div class="page-header">
 	<h1 n:block=title>{$company->name}</h1>
-	<a n:href="Company:edit $company->id" class="button button-secondary">Upravit údaje</a>
+	<span class="actions-bar">
+		<a n:href="Invoice:add" class="button">Nová faktura</a>
+		<a n:href="Company:edit $company->id" class="button button-secondary">Upravit údaje</a>
+	</span>
 </div>
 
+<div class="cards stats">
+	<a n:href="Invoice: filter: unpaid" class="card">
+		<span>Neuhrazeno</span>
+		<strong class="stat">{$stats['unpaidTotal']|money}</strong>
+		<span>{$stats['unpaidCount']} faktur</span>
+	</a>
+	<a n:href="Invoice: filter: overdue" n:class="card, $stats['overdueCount'] ? card-danger">
+		<span>Po splatnosti</span>
+		<strong class="stat">{$stats['overdueTotal']|money}</strong>
+		<span>{$stats['overdueCount']} faktur</span>
+	</a>
+</div>
+
+<div class="page-header">
+	<h2>Poslední faktury</h2>
+	<a n:href="Invoice:">Všechny faktury</a>
+</div>
+{if count($latestInvoices)}
+	<div class="table-wrap">
+		<table class="list">
+			<tbody>
+				<tr n:foreach="$latestInvoices as $invoice">
+					<td><a n:href="Invoice:detail $invoice->id">{$invoice->number}</a></td>
+					<td>{$invoice->customer_name}</td>
+					<td>{$invoice->issue_date|date:'j. n. Y'}</td>
+					<td class="num">{$invoice->total|money:$invoice->currency}</td>
+					<td>{include status, invoice: $invoice}</td>
+				</tr>
+			</tbody>
+		</table>
+	</div>
+{else}
+	<div class="empty"><p>Zatím žádné faktury.</p></div>
+{/if}
+
+<div class="page-header" style="margin-top: 2rem">
+	<h2>Údaje společnosti</h2>
+</div>
 <div class="cards">
 	<div class="card">
 		<strong>Identifikace</strong>

@@ -1,0 +1,68 @@
+{import '@status.latte'}
+
+{block content}
+<div class="page-header">
+	<h1 n:block=title>Faktury</h1>
+	<a n:href="add" class="button">Nová faktura</a>
+</div>
+
+<div class="cards stats">
+	<div class="card">
+		<span>Neuhrazeno</span>
+		<strong class="stat">{$stats['unpaidTotal']|money}</strong>
+		<span>{$stats['unpaidCount']} faktur</span>
+	</div>
+	<div n:class="card, $stats['overdueCount'] ? card-danger">
+		<span>Po splatnosti</span>
+		<strong class="stat">{$stats['overdueTotal']|money}</strong>
+		<span>{$stats['overdueCount']} faktur</span>
+	</div>
+</div>
+
+<div class="toolbar">
+	<form n:name=searchForm class="search">
+		<input n:name=q>
+		<input n:name=send>
+	</form>
+	<nav class="tabs">
+		<a n:foreach="$filters as $key => $label" n:href="this filter: $key" n:class="$filter === $key ? active">{$label}</a>
+	</nav>
+</div>
+
+{if count($invoices)}
+	<div class="table-wrap">
+		<table class="list">
+			<thead>
+				<tr>
+					<th>Číslo</th>
+					<th>Odběratel</th>
+					<th>Vystaveno</th>
+					<th>Splatnost</th>
+					<th class="num">Celkem</th>
+					<th>Stav</th>
+				</tr>
+			</thead>
+			<tbody>
+				<tr n:foreach="$invoices as $invoice">
+					<td><a n:href="detail $invoice->id, q: null, filter: null">{$invoice->number}</a></td>
+					<td>{$invoice->customer_name}</td>
+					<td>{$invoice->issue_date|date:'j. n. Y'}</td>
+					<td>{$invoice->due_date|date:'j. n. Y'}</td>
+					<td class="num">{$invoice->total|money:$invoice->currency}</td>
+					<td>{include status, invoice: $invoice}</td>
+				</tr>
+			</tbody>
+		</table>
+	</div>
+{elseif $q !== '' || $filter !== ''}
+	<div class="empty">
+		<p>Žádné faktury neodpovídají výběru.</p>
+		<a n:href="this q: '', filter: ''">Zobrazit všechny</a>
+	</div>
+{else}
+	<div class="empty">
+		<p>Společnost {$company->name} zatím nevystavila žádnou fakturu.</p>
+		<a n:href="add" class="button">Vystavit první fakturu</a>
+	</div>
+{/if}
+{/block}

@@ -1,0 +1,139 @@
+{import '@status.latte'}
+
+{block title}Faktura {$invoice->number}{/block}
+
+{block content}
+<div class="no-print">
+	<p class="breadcrumb"><a n:href="default">Faktury</a> / {$invoice->number}</p>
+	<div class="page-header">
+		<h1>Faktura {$invoice->number} {include status, invoice: $invoice}</h1>
+		<div class="actions-bar">
+			<a n:if="$isEditable" n:href="edit $invoice->id" class="button button-secondary">Upravit</a>
+			<a n:href="add copyFrom: $invoice->id" class="button button-secondary">Kopírovat</a>
+			<button type="button" class="button button-secondary" onclick="window.print()">Tisk / PDF</button>
+			<a n:if="$invoice->status === 'issued'" n:href="paid! $invoice->id" class="button">Uhrazena</a>
+			<a n:if="$invoice->status === 'paid'" n:href="unpaid! $invoice->id" class="button button-secondary">Zrušit úhradu</a>
+			<a n:if="$invoice->status === 'issued'" n:href="cancel! $invoice->id" class="button button-danger"
+				onclick="return confirm('Opravdu stornovat tuto fakturu?')">Stornovat</a>
+		</div>
+	</div>
+	<p n:if="$invoice->paid_at" class="muted">Uhrazena {$invoice->paid_at|date:'j. n. Y'}.</p>
+</div>
+
+<article class="invoice-doc">
+	<header class="doc-header">
+		<h2>{$invoice->vat_payer ? 'Faktura – daňový doklad' : 'Faktura'}</h2>
+		<p class="doc-number">č. {$invoice->number}</p>
+	</header>
+
+	<div n:if="$invoice->status === 'cancelled'" class="doc-stamp">STORNO</div>
+
+	<section class="doc-parties">
+		<div>
+			<h3>Dodavatel</h3>
+			{include party, party: $supplier}
+			<p n:if="$supplier['registry_record'] ?? null" class="small">{$supplier['registry_record']}</p>
+			<p n:if="!$invoice->vat_payer" class="small">Není plátce DPH.</p>
+		</div>
+		<div>
+			<h3>Odběratel</h3>
+			{include party, party: $customer}
+			<div n:if="$customer['delivery_street'] ?? null" class="delivery">
+				<h4>Dodací adresa</h4>
+				<p>
+					{if $customer['delivery_name']}{$customer['delivery_name']}<br>{/if}
+					{$customer['delivery_street']}<br>
+					{$customer['delivery_zip']} {$customer['delivery_city']}
+					{if ($customer['delivery_country'] ?? 'CZ') !== 'CZ'}<br>{$countries[$customer['delivery_country']] ?? $customer['delivery_country']}{/if}
+				</p>
+			</div>
+		</div>
+	</section>
+
+	<section class="doc-meta">
+		<dl>
+			<dt>Datum vystavení</dt><dd>{$invoice->issue_date|date:'j. n. Y'}</dd>
+			<dt n:if="$invoice->taxable_date">DUZP</dt><dd n:if="$invoice->taxable_date">{$invoice->taxable_date|date:'j. n. Y'}</dd>
+			<dt>Datum splatnosti</dt><dd><strong>{$invoice->due_date|date:'j. n. Y'}</strong></dd>
+		</dl>
+		<dl>
+			<dt>Způsob úhrady</dt><dd>{$paymentMethods[$invoice->payment_method] ?? $invoice->payment_method}</dd>
+			{if $invoice->payment_method === 'transfer'}
+				<dt n:if="$supplier['bank_account'] ?? null">Číslo účtu</dt><dd n:if="$supplier['bank_account'] ?? null"><strong>{$supplier['bank_account']}</strong></dd>
+				<dt n:if="$supplier['iban'] ?? null">IBAN</dt><dd n:if="$supplier['iban'] ?? null">{$supplier['iban']}</dd>
+				<dt n:if="$supplier['swift'] ?? null">SWIFT</dt><dd n:if="$supplier['swift'] ?? null">{$supplier['swift']}</dd>
+			{/if}
+			<dt>Variabilní symbol</dt><dd><strong>{$invoice->variable_symbol}</strong></dd>
+		</dl>
+	</section>
+
+	<p n:if="$invoice->note" class="doc-note">{$invoice->note|breakLines}</p>
+
+	<table class="doc-items">
+		<thead>
+			<tr>
+				<th>Popis</th>
+				<th class="num">Množství</th>
+				<th class="num">Cena/j.{if $invoice->vat_payer} bez DPH{/if}</th>
+				<th class="num" n:if="$invoice->vat_payer">DPH</th>
+				<th class="num">Celkem{if $invoice->vat_payer} bez DPH{/if}</th>
+			</tr>
+		</thead>
+		<tbody>
+			<tr n:foreach="$items as $item">
+				<td>{$item->description}</td>
+				<td class="num">{$item->quantity|quantity}{if $item->unit} {$item->unit}{/if}</td>
+				<td class="num">{$item->unit_price|money:$invoice->currency}</td>
+				<td class="num" n:if="$invoice->vat_payer">{$item->vat_rate|vatRate}</td>
+				<td class="num">{$item->total_base|money:$invoice->currency}</td>
+			</tr>
+		</tbody>
+	</table>
+
+	<section class="doc-summary">
+		<div class="doc-qr" n:if="$qr">
+			<img src="{$qr|noCheck}" alt="QR platba" width="150" height="150">
+			<span>QR platba</span>
+		</div>
+
+		<div class="doc-totals">
+			<table n:if="$invoice->vat_payer" class="doc-recap">
+				<thead>
+					<tr><th>Sazba</th><th class="num">Základ</th><th class="num">DPH</th><th class="num">Celkem</th></tr>
+				</thead>
+				<tbody>
+					<tr n:foreach="$totals->recap as $row">
+						<td>{$row->rate|vatRate}</td>
+						<td class="num">{$row->base / 100|money:$invoice->currency}</td>
+						<td class="num">{$row->vat / 100|money:$invoice->currency}</td>
+						<td class="num">{$row->total / 100|money:$invoice->currency}</td>
+					</tr>
+				</tbody>
+			</table>
+			<p class="doc-total">
+				<span>Celkem k úhradě</span>
+				<strong>{$totals->total / 100|money:$invoice->currency}</strong>
+			</p>
+		</div>
+	</section>
+
+	<footer class="doc-footer" n:ifcontent>
+		{if $supplier['email'] ?? null}{$supplier['email']}{/if}
+		{if $supplier['phone'] ?? null} · {$supplier['phone']}{/if}
+		{if $supplier['web'] ?? null} · {$supplier['web']}{/if}
+	</footer>
+</article>
+{/block}
+
+{define party, array $party}
+	<p>
+		<strong>{$party['name']}</strong><br>
+		{$party['street']}<br>
+		{$party['zip']} {$party['city']}
+		{if ($party['country'] ?? 'CZ') !== 'CZ'}<br>{$countries[$party['country']] ?? $party['country']}{/if}
+	</p>
+	<p>
+		{if $party['ico'] ?? null}IČO: {$party['ico']}<br>{/if}
+		{if $party['dic'] ?? null}DIČ: {$party['dic']}{/if}
+	</p>
+{/define}

@@ -1,0 +1,11 @@
+{define status, $invoice}
+	{if $invoice->status === 'paid'}
+		<span class="status status-paid">Uhrazena</span>
+	{elseif $invoice->status === 'cancelled'}
+		<span class="status status-cancelled">Stornována</span>
+	{elseif App\Model\Invoice\InvoiceFacade::isOverdue($invoice)}
+		<span class="status status-overdue">Po splatnosti</span>
+	{else}
+		<span class="status status-issued">Neuhrazena</span>
+	{/if}
+{/define}

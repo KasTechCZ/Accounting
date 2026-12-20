@@ -1,0 +1,7 @@
+{import '@form.latte'}
+
+{block content}
+<p class="breadcrumb"><a n:href="default">Faktury</a> / <a n:href="detail $invoice->id">{$invoice->number}</a></p>
+<h1 n:block=title>Upravit fakturu {$invoice->number}</h1>
+
+{include invoiceForm, vatPayer: (bool) $company->vat_payer}

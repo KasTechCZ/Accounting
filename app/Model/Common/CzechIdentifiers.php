@@ -1,6 +1,6 @@
 <?php declare(strict_types=1);
 
-namespace App\Model\Company;
+namespace App\Model\Common;
 
 use Nette;
 
@@ -109,17 +109,36 @@ final class CzechIdentifiers
 			$numeric .= ctype_alpha($char) ? (string) (ord($char) - 55) : $char;
 		}
 
-		$remainder = 0;
-		foreach (str_split($numeric, 7) as $chunk) {
-			$remainder = (int) ($remainder . $chunk) % 97;
-		}
-
-		return $remainder === 1;
+		return self::mod97($numeric) === 1;
 	}
 
 
 	public static function isValidSwift(string $swift): bool
 	{
 		return (bool) preg_match('~^[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$~', strtoupper(trim($swift)));
+	}
+
+
+	/** Converts a Czech account number ([prefix-]number/bank) to IBAN; null if invalid. */
+	public static function bankAccountToIban(string $account): ?string
+	{
+		$account = preg_replace('~\s+~', '', $account);
+		if (!self::isValidBankAccount($account) || !preg_match('~^(?:(\d{1,6})-)?(\d{2,10})/(\d{4})$~', $account, $m)) {
+			return null;
+		}
+
+		$bban = $m[3] . str_pad($m[1], 6, '0', STR_PAD_LEFT) . str_pad($m[2], 10, '0', STR_PAD_LEFT);
+		$checksum = 98 - self::mod97($bban . '123500'); // "CZ" = 12 35, check digits 00
+		return 'CZ' . str_pad((string) $checksum, 2, '0', STR_PAD_LEFT) . $bban;
+	}
+
+
+	private static function mod97(string $digits): int
+	{
+		$remainder = 0;
+		foreach (str_split($digits, 7) as $chunk) {
+			$remainder = (int) ($remainder . $chunk) % 97;
+		}
+		return $remainder;
 	}
 }

@@ -1,10 +1,7 @@
 <?php declare(strict_types=1);
 
 /**
- * Database migrations.
- *
- *   php bin/migrate.php           run pending migrations
- *   php bin/migrate.php status    list migrations and their state
+ * Usage: php bin/migrate.php [migrate|status]
  */
 
 require __DIR__ . '/../vendor/autoload.php';
@@ -32,7 +29,9 @@ try {
 		}
 	}
 
-	$done = $migrator->migrate(fn(string $file) => print("Running $file\n"));
+	$done = $migrator->migrate(function (string $file): void {
+		echo "Running $file\n";
+	});
 	echo $done ? sprintf("Done, %d migration(s) executed.\n", count($done)) : "Nothing to migrate.\n";
 
 } catch (Throwable $e) {

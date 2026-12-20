@@ -20,6 +20,13 @@ final class RouterFactory
 		$router->addRoute('spolecnosti', 'Company:default');
 		$router->addRoute('spolecnosti/nova', 'Company:add');
 		$router->addRoute('spolecnosti/<id \d+>/upravit', 'Company:edit');
+		$router->addRoute('zakaznici', 'Customer:default');
+		$router->addRoute('zakaznici/novy', 'Customer:add');
+		$router->addRoute('zakaznici/<id \d+>/upravit', 'Customer:edit');
+		$router->addRoute('faktury', 'Invoice:default');
+		$router->addRoute('faktury/nova', 'Invoice:add');
+		$router->addRoute('faktury/<id \d+>', 'Invoice:detail');
+		$router->addRoute('faktury/<id \d+>/upravit', 'Invoice:edit');
 		$router->addRoute('<presenter>/<action>[/<id>]', 'Home:default');
 		return $router;
 	}

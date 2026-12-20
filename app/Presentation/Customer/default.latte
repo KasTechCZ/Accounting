@@ -1,0 +1,61 @@
+{block content}
+<div class="page-header">
+	<h1 n:block=title>Zákazníci</h1>
+	<a n:href="add" class="button">Nový zákazník</a>
+</div>
+
+<div class="toolbar">
+	<form n:name=searchForm class="search">
+		<input n:name=q>
+		<input n:name=send class="button-secondary">
+	</form>
+	<nav class="tabs">
+		<a n:href="this archived: false" n:class="!$archived ? active">Aktivní</a>
+		<a n:href="this archived: true" n:class="$archived ? active">Archivovaní</a>
+	</nav>
+</div>
+
+{if count($customers)}
+	<div class="table-wrap">
+		<table class="list">
+			<thead>
+				<tr>
+					<th>Název</th>
+					<th>IČO</th>
+					<th>DIČ</th>
+					<th>Fakturační adresa</th>
+					<th>E-mail</th>
+					<th></th>
+				</tr>
+			</thead>
+			<tbody>
+				<tr n:foreach="$customers as $customer">
+					<td><a n:href="edit $customer->id, q: null, archived: null">{$customer->name}</a></td>
+					<td>{$customer->ico}</td>
+					<td>{$customer->dic}{if $customer->vat_payer} <span class="badge">plátce DPH</span>{/if}</td>
+					<td>{$customer->street}, {$customer->zip} {$customer->city}{if $customer->country !== 'CZ'}, {$countries[$customer->country] ?? $customer->country}{/if}</td>
+					<td>{$customer->email}</td>
+					<td class="actions">
+						{if $archived}
+							<a n:href="archive! $customer->id, archive: false">Obnovit</a>
+						{else}
+							<a n:href="edit $customer->id, q: null, archived: null">Upravit</a>
+						{/if}
+					</td>
+				</tr>
+			</tbody>
+		</table>
+	</div>
+{elseif $q !== ''}
+	<div class="empty">
+		<p>Hledání „{$q}“ nic nenašlo.</p>
+		<a n:href="this q: ''">Zrušit hledání</a>
+	</div>
+{elseif $archived}
+	<div class="empty"><p>Žádní archivovaní zákazníci.</p></div>
+{else}
+	<div class="empty">
+		<p>Společnost {$company->name} zatím nemá žádné zákazníky.</p>
+		<a n:href="add" class="button">Přidat prvního zákazníka</a>
+	</div>
+{/if}

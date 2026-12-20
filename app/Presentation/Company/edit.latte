@@ -5,3 +5,52 @@
 <div class="form-card">
 	{control companyForm}
 </div>
+
+<section class="form-card members-card" id="uzivatele">
+	<h2 class="card-title">Uživatelé</h2>
+
+	{var $lastOwner = count(array_filter($members, fn($m) => $m['role'] === 'owner')) === 1}
+	<ul class="members">
+		<li n:foreach="$members as $member">
+			<div class="member-info">
+				<strong>{$member['name']}</strong>
+				<span class="badge" n:if="$member['id'] === $userId">vy</span>
+				<span class="muted">{$member['email']}</span>
+			</div>
+			<span n:class="role, $member['role'] === 'owner' ? role-owner">{$roles[$member['role']] ?? $member['role']}</span>
+			{var $isLastOwner = $lastOwner && $member['role'] === 'owner'}
+			<div class="member-actions" n:if="!$isLastOwner">
+				{if $isOwner}
+					{foreach $roles as $role => $label}
+						<a n:if="$role !== $member['role']" n:href="setRole! userId: $member['id'], role: $role">Nastavit jako {$label|lower}</a>
+					{/foreach}
+				{/if}
+				{if $member['id'] === $userId}
+					<a n:href="removeMember! userId: $member['id']" class="danger" onclick="return confirm('Opravdu chcete ze společnosti odejít?')">Odejít</a>
+				{elseif $isOwner}
+					<a n:href="removeMember! userId: $member['id']" class="danger" onclick="return confirm('Opravdu odebrat uživatele ze společnosti?')">Odebrat</a>
+				{/if}
+			</div>
+		</li>
+	</ul>
+
+	<form n:if="$isOwner" n:name="memberForm" class="member-add">
+		<h3>Přidat uživatele</h3>
+		<ul class="errors" n:ifcontent>
+			<li n:foreach="$form->getOwnErrors() as $error">{$error}</li>
+		</ul>
+		<div class="member-add-row">
+			<label class="member-add-email">
+				<span class="visually-hidden">E-mail uživatele</span>
+				<input n:name="email">
+			</label>
+			<label>
+				<span class="visually-hidden">Role</span>
+				<select n:name="role"></select>
+			</label>
+			<input n:name="send">
+		</div>
+		<p class="error" n:ifcontent>{inputError email}</p>
+		<p class="muted">Uživatel musí mít v aplikaci účet. Vlastník spravuje uživatele společnosti, člen s ní jen pracuje.</p>
+	</form>
+</section>
