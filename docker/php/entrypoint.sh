@@ -9,6 +9,10 @@ if [ ! -f config/local.neon ]; then
 	cp config/local.neon.dist config/local.neon
 fi
 mkdir -p temp log
+
+# Apply pending DB migrations (DB is healthy thanks to depends_on)
+php bin/migrate.php || echo "WARNING: migrations failed, see above" >&2
+
 chown -R www-data:www-data temp log 2>/dev/null || true
 
 exec docker-php-entrypoint "$@"

@@ -2,9 +2,16 @@
 
 namespace App\Presentation\Home;
 
-use Nette;
+use App\Presentation\Accessory\CompanyScopedPresenter;
 
 
-final class HomePresenter extends Nette\Application\UI\Presenter
+/**
+ * Dashboard of the current company.
+ */
+final class HomePresenter extends CompanyScopedPresenter
 {
+	public function renderDefault(): void
+	{
+		$this->template->company = $this->company;
+	}
 }

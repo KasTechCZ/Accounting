@@ -6,7 +6,7 @@ services:
     volumes:
       - ./:/var/www/html
     environment:
-      NETTE_DEBUG: "1"
+      NETTE_DEBUG: "${NETTE_DEBUG:-1}"
       XDEBUG_MODE: "${XDEBUG_MODE:-off}"
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -27,7 +27,6 @@ services:
       - "3306:3306"
     volumes:
       - db-data:/var/lib/mysql
-      - ./database/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 5s
