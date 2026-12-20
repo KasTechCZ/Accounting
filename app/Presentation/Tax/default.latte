@@ -1,0 +1,69 @@
+{import '@tax.latte'}
+
+{block content}
+<div class="page-header">
+	<h1 n:block=title>Daně</h1>
+	<a n:href="Company:edit $company->id" class="button button-secondary">Daňové nastavení společnosti</a>
+</div>
+
+<section class="tax-section">
+	<h2>DPH</h2>
+	{if !$vatPayer}
+		<p class="muted">Společnost {$company->name} není plátce DPH. Plátcovství nastavíte v údajích společnosti.</p>
+	{else}
+		<p class="muted">
+			Zdaňovací období: <strong>{$company->vat_period === 'quarter' ? 'čtvrtletí' : 'měsíc'}</strong>.
+			Daň na výstupu z faktur a odpočet z nákladů podle DUZP. Přiznání i kontrolní hlášení se podávají do 25. dne po skončení období.
+		</p>
+		{include missing}
+
+		<nav class="tabs year-tabs" n:if="count($vatYears) > 1">
+			<a n:foreach="$vatYears as $y" n:href="this year: $y" n:class="$y === $selectedYear ? active">{$y}</a>
+		</nav>
+
+		<div class="table-wrap">
+			<table class="list">
+				<thead>
+					<tr>
+						<th>Období</th>
+						<th class="num">Faktur</th>
+						<th class="num">Nákladů</th>
+						<th class="num">Daň na výstupu</th>
+						<th class="num">Odpočet</th>
+						<th class="num">Výsledek</th>
+					</tr>
+				</thead>
+				<tbody>
+					<tr n:foreach="$periods as $row">
+						{var $s = $row['summary']}
+						<td><a n:href="vat $row['period']->key(), year: null">{$row['period']->label()}</a></td>
+						<td class="num">{$s->invoiceCount}</td>
+						<td class="num">{$s->expenseCount}</td>
+						<td class="num">{$s->outputVat()|money}</td>
+						<td class="num">{$s->inputVat()|money}</td>
+						<td class="num">{include result, result: $s->result()}</td>
+					</tr>
+				</tbody>
+			</table>
+		</div>
+	{/if}
+</section>
+
+<section class="tax-section">
+	<h2>Daň z příjmů</h2>
+	<p class="muted">
+		{if $person}
+			Fyzická osoba (OSVČ), daňová evidence – příjmy a výdaje podle data úhrady{if $company->flat_expenses}, paušální výdaje {$company->flat_expenses} %{/if}.
+		{else}
+			Právnická osoba – výnosy a náklady podle DUZP (bez odpisů, nedaňových nákladů a dalších úprav).
+		{/if}
+	</p>
+	{if $incomeYears}
+		<div class="year-links">
+			<a n:foreach="$incomeYears as $y" n:href="income $y, year: null" class="button button-secondary">Podklad za rok {$y}</a>
+		</div>
+	{else}
+		<p class="muted">Zatím nejsou žádné {$person ? 'uhrazené ' : ''}doklady.</p>
+	{/if}
+</section>
+{/block}

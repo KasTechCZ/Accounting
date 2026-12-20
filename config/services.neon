@@ -4,6 +4,7 @@ services:
 	- App\Model\Expense\ExpenseAttachments(dir: %appDir%/../storage/expenses)
 	- App\Model\Expense\Extraction\ExpenseExtractor
 	- App\Model\Common\AresClient
+	- App\Presentation\Invoice\InvoicePdfRenderer(tempDir: %tempDir%)
 	- App\Model\Database\Migrator(migrationsDir: %appDir%/../database/migrations)
 	- App\Presentation\Migration\MigrationPresenter(token: %migration.token%)
 	- App\Presentation\Sign\SignPresenter(registrationEnabled: %registration.enabled%)

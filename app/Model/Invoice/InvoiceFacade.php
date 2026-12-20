@@ -103,6 +103,35 @@ final class InvoiceFacade
 	}
 
 
+	public function getDocument(ActiveRow $invoice): InvoiceDocument
+	{
+		$items = array_values($this->getItems((int) $invoice['id'])->fetchAll());
+		$supplier = self::getSnapshot($invoice, 'supplier');
+		$totals = InvoiceCalculator::calculate(
+			array_map(fn(ActiveRow $item): array => $item->toArray(), $items),
+			(bool) $invoice['vat_payer'],
+		);
+
+		$qr = null;
+		if ($invoice['payment_method'] === 'transfer' && $invoice['status'] === self::StatusIssued) {
+			$string = fn(string $key): ?string => is_string($supplier[$key] ?? null) ? $supplier[$key] : null;
+			$spayd = QrPayment::spayd(
+				$string('iban'),
+				$string('bank_account'),
+				$totals->total,
+				(string) $invoice['currency'],
+				(string) $invoice['variable_symbol'],
+				'Faktura ' . $invoice['number'],
+				$invoice['due_date'] instanceof \DateTimeInterface ? $invoice['due_date'] : null,
+				$string('swift'),
+			);
+			$qr = $spayd ? QrPayment::toDataUri($spayd) : null;
+		}
+
+		return new InvoiceDocument($invoice, $items, $supplier, self::getSnapshot($invoice, 'customer'), $totals, $qr);
+	}
+
+
 	public static function isEditable(ActiveRow $invoice): bool
 	{
 		return $invoice['status'] === self::StatusIssued;

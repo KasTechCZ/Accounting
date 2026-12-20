@@ -3,6 +3,7 @@
 namespace App\Presentation\Invoice;
 
 use App\Model\Customer\CustomerFacade;
+use App\Model\Export\ExportFacade;
 use App\Model\Invoice\InvoiceCalculator;
 use App\Model\Invoice\InvoiceException;
 use App\Model\Invoice\InvoiceFacade;
@@ -12,6 +13,7 @@ use App\Presentation\Accessory\CompanyScopedPresenter;
 use App\Presentation\Accessory\ItemRows;
 use App\Presentation\Accessory\SubjectFormFields;
 use Nette\Application\Attributes\Persistent;
+use Nette\Application\Responses\TextResponse;
 use Nette\Application\UI\Form;
 use Nette\Database\Table\ActiveRow;
 
@@ -37,6 +39,8 @@ final class InvoicePresenter extends CompanyScopedPresenter
 		private readonly InvoiceFacade $invoiceFacade,
 		private readonly CustomerFacade $customerFacade,
 		private readonly OrderFacade $orderFacade,
+		private readonly InvoicePdfRenderer $pdfRenderer,
+		private readonly ExportFacade $exportFacade,
 	) {
 		parent::__construct();
 	}
@@ -50,6 +54,7 @@ final class InvoicePresenter extends CompanyScopedPresenter
 		$this->template->filters = InvoiceFacade::Filters;
 		$this->template->filter = $filter;
 		$this->template->q = $this->q;
+		$this->template->exportYears = $this->exportFacade->getYears($this->getCompanyId(), 'invoices');
 	}
 
 
@@ -120,39 +125,29 @@ final class InvoicePresenter extends CompanyScopedPresenter
 	public function renderDetail(int $id): void
 	{
 		$invoice = $this->loadInvoice($id);
-		$items = $this->invoiceFacade->getItems($id)->fetchAll();
-		$supplier = InvoiceFacade::getSnapshot($invoice, 'supplier');
-		$totals = InvoiceCalculator::calculate(
-			array_map(fn(ActiveRow $item): array => $item->toArray(), $items),
-			(bool) $invoice['vat_payer'],
-		);
-
-		$qr = null;
-		if ($invoice['payment_method'] === 'transfer' && $invoice['status'] === InvoiceFacade::StatusIssued) {
-			$spayd = QrPayment::spayd(
-				is_string($supplier['iban'] ?? null) ? $supplier['iban'] : null,
-				is_string($supplier['bank_account'] ?? null) ? $supplier['bank_account'] : null,
-				$totals->total,
-				(string) $invoice['currency'],
-				(string) $invoice['variable_symbol'],
-				'Faktura ' . $invoice['number'],
-				$invoice['due_date'] instanceof \DateTimeInterface ? $invoice['due_date'] : null,
-				is_string($supplier['swift'] ?? null) ? $supplier['swift'] : null,
-			);
-			$qr = $spayd ? QrPayment::toDataUri($spayd) : null;
-		}
+		$document = $this->invoiceFacade->getDocument($invoice);
 
 		$this->template->invoice = $invoice;
-		$this->template->items = $items;
-		$this->template->supplier = $supplier;
-		$this->template->customer = InvoiceFacade::getSnapshot($invoice, 'customer');
-		$this->template->totals = $totals;
-		$this->template->qr = $qr;
+		$this->template->items = $document->items;
+		$this->template->supplier = $document->supplier;
+		$this->template->customer = $document->customer;
+		$this->template->totals = $document->totals;
+		$this->template->qr = $document->qr;
 		$this->template->paymentMethods = InvoiceFacade::PaymentMethods;
 		$this->template->countries = SubjectFormFields::Countries;
 		$this->template->isEditable = InvoiceFacade::isEditable($invoice);
 		$this->template->isOverdue = InvoiceFacade::isOverdue($invoice);
 		$this->template->orders = $this->invoiceFacade->getOrders($id);
+	}
+
+
+	public function actionPdf(int $id): void
+	{
+		$invoice = $this->loadInvoice($id);
+		$response = $this->getHttpResponse();
+		$response->setContentType('application/pdf');
+		$response->setHeader('Content-Disposition', 'attachment; filename="' . InvoicePdfRenderer::fileName($invoice) . '"');
+		$this->sendResponse(new TextResponse($this->pdfRenderer->render($invoice)));
 	}
 
 

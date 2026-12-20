@@ -1,0 +1,13 @@
+{* Blocks shared by tax pages *}
+{define missing}
+	<p n:if="$missingSettings" class="notice-warning">
+		Pro XML do EPO chybí v nastavení společnosti: <strong>{implode(', ', $missingSettings)}</strong>.
+		<a n:href="Company:edit $company->id">Doplnit</a>
+	</p>
+{/define}
+
+{define result, int $result}
+	{if $result > 0}<span class="tax-pay">{$result|money}</span>
+	{elseif $result < 0}<span class="tax-refund">−{-$result|money}</span>
+	{else}{0|money}{/if}
+{/define}

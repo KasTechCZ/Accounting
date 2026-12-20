@@ -1,0 +1,17 @@
+{* Export links under document lists; $years = year => count (ExportFacade::getYears) *}
+{define exportLinks, string $action, array $years, string $zipLabel}
+	<div class="export-bar" n:if="$years">
+		<span class="export-title">Export pro účetní</span>
+		<span class="export-period">
+			<strong>Vše</strong>
+			<a n:href="$action year: null">CSV</a>
+			<a n:href="$action year: null, zip: true">ZIP</a>
+		</span>
+		<span n:foreach="$years as $year => $count" class="export-period">
+			<strong>{$year}</strong>
+			<a n:href="$action year: $year">CSV</a>
+			<a n:href="$action year: $year, zip: true">ZIP</a>
+		</span>
+		<small class="muted">Rok podle DUZP (jinak data vystavení). CSV pro český Excel, ZIP obsahuje CSV a {$zipLabel}.</small>
+	</div>
+{/define}
