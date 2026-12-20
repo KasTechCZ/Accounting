@@ -112,3 +112,10 @@ Repository **secrets**: `FTP_SERVER`, `FTP_USERNAME`, `FTP_PASSWORD`, `DB_SERVER
 Povinná je i `APP_URL` (veřejná URL aplikace, jako variable nebo secret). Volitelná variable: `FTP_PROTOCOL` (`ftp` | `ftps`, výchozí `ftp`).
 
 Release lze lokálně sestavit: `docker compose exec app .github/scripts/build-release.sh`.
+
+## Licence
+
+Kód je pod licencí [MIT](LICENSE) – můžete ho volně používat, upravovat, forkovat i nasadit komerčně, jen zachovejte text licence a copyright.
+Použité knihovny mají vlastní licence (Nette BSD-3-Clause, dompdf a smalot/pdfparser LGPL, ostatní MIT / Apache-2.0); přehled vypíše `composer licenses`.
+
+Aplikace počítá daně a generuje podání pro finanční správu jen pomocně – výsledky vždy zkontrolujte, za správnost podání odpovídá uživatel (viz „AS IS“ v licenci).
