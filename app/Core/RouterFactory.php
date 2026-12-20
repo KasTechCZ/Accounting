@@ -45,6 +45,7 @@ final class RouterFactory
 		$router->addRoute('dane/dph/<period \d{4}-(?:Q[1-4]|\d{2})>/priznani', 'Tax:vatReturn');
 		$router->addRoute('dane/dph/<period \d{4}-(?:Q[1-4]|\d{2})>/kontrolni-hlaseni', 'Tax:controlStatement');
 		$router->addRoute('dane/prijmy/<year \d{4}>', 'Tax:income');
+		$router->addRoute('ares', 'Ares:default');
 		$router->addRoute('<presenter>/<action>[/<id>]', 'Home:default');
 		return $router;
 	}
