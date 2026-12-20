@@ -1,0 +1,13 @@
+{* Blocks shared by printable documents (invoice, order) *}
+{define party, array $party}
+	<p>
+		<strong>{$party['name']}</strong><br>
+		{$party['street']}<br>
+		{$party['zip']} {$party['city']}
+		{if ($party['country'] ?? 'CZ') !== 'CZ'}<br>{$countries[$party['country']] ?? $party['country']}{/if}
+	</p>
+	<p>
+		{if $party['ico'] ?? null}IČO: {$party['ico']}<br>{/if}
+		{if $party['dic'] ?? null}DIČ: {$party['dic']}{/if}
+	</p>
+{/define}

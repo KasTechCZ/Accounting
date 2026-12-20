@@ -1,0 +1,127 @@
+{import '@status.latte'}
+{import '../Invoice/@status.latte'}
+{import '../Accessory/@document.latte'}
+
+{block title}Objednávka {$order->number}{/block}
+
+{block content}
+<div class="no-print">
+	<p class="breadcrumb"><a n:href="default">Objednávky</a> / {$order->number}</p>
+	<div class="page-header">
+		<h1>Objednávka {$order->number} {include orderStatus, order: $order}</h1>
+		<div class="actions-bar">
+			<a n:if="$isOpen" n:href="edit $order->id" class="button button-secondary">Upravit</a>
+			<a n:href="add copyFrom: $order->id" class="button button-secondary">Kopírovat</a>
+			<button type="button" class="button button-secondary" onclick="window.print()">Tisk / PDF</button>
+			<a n:if="$order->status === 'new'" n:href="confirm! $order->id" class="button button-secondary">Potvrdit</a>
+			<a n:if="$isOpen && !$invoices" n:href="invoice! $order->id" class="button" title="Celá objednávka jednou fakturou">Vyfakturovat celou</a>
+			<a n:if="$isOpen" n:href="Invoice:add fromOrder: $order->id, q: null, filter: null" n:class="button, !$invoices ? button-secondary" title="Faktura na část objednávky; objednávka zůstane otevřená">Dílčí faktura</a>
+			<a n:if="$isOpen && $invoices" n:href="markInvoiced! $order->id" class="button button-secondary">Označit jako vyfakturovanou</a>
+			<a n:if="!$isOpen" n:href="reopen! $order->id" class="button button-secondary">Znovu otevřít</a>
+			<a n:if="$isOpen" n:href="cancel! $order->id" class="button button-danger"
+				onclick="return confirm('Opravdu zrušit tuto objednávku?')">Zrušit</a>
+		</div>
+	</div>
+	<section n:if="$invoices" class="order-invoices">
+		<div class="table-wrap">
+			<table class="list">
+				<thead>
+					<tr><th>Faktura</th><th>Vystaveno</th><th class="num">Celkem</th><th>Stav</th></tr>
+				</thead>
+				<tbody>
+					<tr n:foreach="$invoices as $inv">
+						<td><a n:href="Invoice:detail $inv->id, q: null, filter: null">{$inv->number}</a></td>
+						<td>{$inv->issue_date|date:'j. n. Y'}</td>
+						<td class="num">{$inv->total|money:$inv->currency}</td>
+						<td>{include status, invoice: $inv}</td>
+					</tr>
+				</tbody>
+			</table>
+		</div>
+		{var $remaining = (float) $order->total - $invoicedTotal}
+		<p class="invoiced-summary">
+			Vyfakturováno <strong>{$invoicedTotal|money:$order->currency}</strong> z {$order->total|money:$order->currency}
+			{if $remaining > 0.004}
+				· zbývá <strong>{$remaining|money:$order->currency}</strong>
+			{elseif $remaining < -0.004}
+				· vyfakturováno o <strong>{-$remaining|money:$order->currency}</strong> víc
+			{/if}
+		</p>
+	</section>
+</div>
+
+<article class="invoice-doc">
+	<header class="doc-header">
+		<h2>Potvrzení objednávky</h2>
+		<p class="doc-number">č. {$order->number}</p>
+	</header>
+
+	<div n:if="$order->status === 'cancelled'" class="doc-stamp">ZRUŠENO</div>
+
+	<section class="doc-parties">
+		<div>
+			<h3>Dodavatel</h3>
+			{include party, party: $supplier}
+		</div>
+		<div>
+			<h3>Odběratel</h3>
+			{include party, party: $customer}
+		</div>
+	</section>
+
+	<section class="doc-meta">
+		<dl>
+			<dt>Datum objednávky</dt><dd>{$order->order_date|date:'j. n. Y'}</dd>
+			<dt n:if="$order->delivery_date">Termín dodání</dt><dd n:if="$order->delivery_date"><strong>{$order->delivery_date|date:'j. n. Y'}</strong></dd>
+		</dl>
+		<dl>
+			<dt n:if="$order->customer_reference">Vaše objednávka č.</dt><dd n:if="$order->customer_reference">{$order->customer_reference}</dd>
+		</dl>
+	</section>
+
+	<p n:if="$order->note" class="doc-note">{$order->note|breakLines}</p>
+
+	<table class="doc-items">
+		<thead>
+			<tr>
+				<th>Popis</th>
+				<th class="num">Množství</th>
+				<th class="num">Cena/j.{if $order->vat_payer} bez DPH{/if}</th>
+				<th class="num" n:if="$order->vat_payer">DPH</th>
+				<th class="num">Celkem{if $order->vat_payer} bez DPH{/if}</th>
+			</tr>
+		</thead>
+		<tbody>
+			<tr n:foreach="$items as $item">
+				<td>{$item->description}</td>
+				<td class="num">{$item->quantity|quantity}{if $item->unit} {$item->unit}{/if}</td>
+				<td class="num">{$item->unit_price|money:$order->currency}</td>
+				<td class="num" n:if="$order->vat_payer">{$item->vat_rate|vatRate}</td>
+				<td class="num">{$item->total_base|money:$order->currency}</td>
+			</tr>
+		</tbody>
+	</table>
+
+	<section class="doc-summary">
+		<div class="doc-totals">
+			<table n:if="$order->vat_payer" class="doc-recap">
+				<thead>
+					<tr><th>Sazba</th><th class="num">Základ</th><th class="num">DPH</th><th class="num">Celkem</th></tr>
+				</thead>
+				<tbody>
+					<tr n:foreach="$totals->recap as $row">
+						<td>{$row->rate|vatRate}</td>
+						<td class="num">{$row->base / 100|money:$order->currency}</td>
+						<td class="num">{$row->vat / 100|money:$order->currency}</td>
+						<td class="num">{$row->total / 100|money:$order->currency}</td>
+					</tr>
+				</tbody>
+			</table>
+			<p class="doc-total">
+				<span>Celkem</span>
+				<strong>{$totals->total / 100|money:$order->currency}</strong>
+			</p>
+		</div>
+	</section>
+</article>
+{/block}
