@@ -1,17 +1,56 @@
 <!DOCTYPE html>
-<html>
+<html lang="cs">
 <head>
 	<meta charset="utf-8">
-	<meta name="viewport" content="width=device-width">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
 
-	<title>{ifset title}{include title|stripHtml} | {/ifset}Nette Web</title>
+	<title>{ifset title}{include title|stripHtml} | {/ifset}Účetnictví</title>
 
+	<link rel="stylesheet" href="{$basePath}/css/style.css">
 	{asset? 'main.js'}
 </head>
 
 <body>
-	<div n:foreach="$flashes as $flash" n:class="flash, $flash->type">{$flash->message}</div>
+	<header class="topbar" n:if="$user->isLoggedIn()">
+		<nav>
+			<a n:href=":Home:" class="brand-link">Účetnictví</a>
+			{ifset $userCompanies}{include companySwitcher}{/ifset}
+			<a n:href=":Home:" n:class="$presenter->isLinkCurrent(':Home:*') ? active">Přehled</a>
+			<a n:href=":Company:" n:class="$presenter->isLinkCurrent(':Company:*') ? active">Společnosti</a>
+		</nav>
+		<span>
+			{$user->getIdentity()?->getData()['name'] ?? ''}
+			<a n:href=":Sign:out" class="button button-secondary">Odhlásit</a>
+		</span>
+	</header>
 
-	{include content}
+	<div n:class="flashes, $user->isLoggedIn() ? flashes-wide" n:if="$flashes">
+		<div n:foreach="$flashes as $flash" n:class="flash, 'flash-' . $flash->type">{$flash->message}</div>
+	</div>
+
+	{if $user->isLoggedIn()}
+		<main class="page">{include content}</main>
+	{else}
+		{include content}
+	{/if}
 </body>
 </html>
+
+{define companySwitcher}
+	{var $companies = $userCompanies}
+	{var $current = $currentCompany}
+	<details class="switcher" n:if="$current">
+		<summary title="Přepnout společnost">{$current->name}</summary>
+		<div class="switcher-menu">
+			<p class="switcher-label">Přepnout společnost</p>
+			<a n:foreach="$companies as $c" n:href="switchCompany! companyId: $c->id" n:class="$c->id === $current->id ? active">
+				{$c->name}
+				<small n:if="$c->ico">IČO {$c->ico}</small>
+			</a>
+			<hr>
+			<a n:href=":Company:">Spravovat společnosti</a>
+			<a n:href=":Company:add">+ Nová společnost</a>
+		</div>
+	</details>
+	<a n:if="!$current" n:href=":Company:add" class="button button-secondary">+ Vytvořit společnost</a>
+{/define}

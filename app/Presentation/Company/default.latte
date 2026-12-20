@@ -1,0 +1,35 @@
+{block content}
+<div class="page-header">
+	<h1 n:block=title>Společnosti</h1>
+	<a n:href="add" class="button">Nová společnost</a>
+</div>
+
+{if count($companies)}
+	<div class="table-wrap">
+		<table class="list">
+			<thead>
+				<tr>
+					<th>Název</th>
+					<th>IČO</th>
+					<th>DIČ</th>
+					<th>Sídlo</th>
+					<th></th>
+				</tr>
+			</thead>
+			<tbody>
+				<tr n:foreach="$companies as $company">
+					<td><a n:href="edit $company->id">{$company->name}</a></td>
+					<td>{$company->ico}</td>
+					<td>{$company->dic}{if $company->vat_payer} <span class="badge">plátce DPH</span>{/if}</td>
+					<td>{$company->street}, {$company->zip} {$company->city}{if $company->country !== 'CZ'}, {$countries[$company->country] ?? $company->country}{/if}</td>
+					<td class="actions"><a n:href="edit $company->id">Upravit</a></td>
+				</tr>
+			</tbody>
+		</table>
+	</div>
+{else}
+	<div class="empty">
+		<p>Zatím nemáte žádnou společnost.</p>
+		<a n:href="add" class="button">Vytvořit první společnost</a>
+	</div>
+{/if}
