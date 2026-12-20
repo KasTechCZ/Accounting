@@ -37,6 +37,8 @@ docker compose down -v                   # smaže i data DB
   - po přepnutí společnosti se přesměruje na `default` akci modulu.
 - Tabulky modulů mají sloupec `company_id` s FK na `companies(id)` `ON DELETE CASCADE`; facade modulu bere `companyId` v každé metodě (vzor: `CustomerFacade`).
 - **Objednávky ↔ faktury** jsou N:N (`invoice_orders`): jedna faktura může pokrýt více objednávek jednoho zákazníka, objednávka může být fakturována po částech (ve formuláři faktury se objednávky připojují ručně). Číslo objednávky `OBJRRRRNNNN`.
+- **Náklady – vyčtení dokladu**: po výběru souboru se údaje vyplní samy: ISDOC (samostatný i vložený v PDF) → textová vrstva PDF (heuristiky, vlastní IČO/DIČ se přeskočí) → název dodavatele z ARES podle IČO. Obrázky se jen uloží jako příloha.
+- **Náklady**: interní číslo `NRRRRNNNN`; přílohy se ukládají do `storage/expenses/<company>/` mimo veřejný web (`.htaccess` deny, deploy je nepřepisuje) a stahují se přes presenter s kontrolou společnosti.
 - **Faktury**: číslo `RRRRNNNN` v rámci společnosti a roku (= variabilní symbol); údaje dodavatele a odběratele se při uložení kopírují do faktury (JSON), pozdější změny zákazníka fakturu nezmění. Částky se počítají v haléřích (`InvoiceCalculator`), DPH ze součtu základů po sazbách (21 / 12 / 0 %). Neplátce DPH vystavuje fakturu bez DPH.
 - Sdílené části „subjektů“ (společnost, zákazník, …): formulářová pole `SubjectFormFields`, normalizace dat `SubjectNormalizer`, validace `CzechIdentifiers`.
 
@@ -46,6 +48,7 @@ docker compose down -v                   # smaže i data DB
 |-------|-----|----------|
 | Přehled | `/` | aktuální společnost, neuhrazené / po splatnosti, poslední faktury |
 | Objednávky | `/objednavky` | přijaté objednávky zákazníků, stavy nová / potvrzená / vyfakturovaná / zrušená, tisk; vyfakturování jedné i více objednávek jednou fakturou |
+| Náklady | `/naklady` | přijaté faktury a účtenky: dodavatel, kategorie, částky po sazbách DPH (u neplátce jen celkem), splatnost, úhrada, příloha (PDF / obrázek) |
 | Faktury | `/faktury` | vystavení, úprava (jen neuhrazené), kopie, úhrada, storno, tisk / PDF, QR platba |
 | Zákazníci | `/zakaznici` | fakturační údaje, dodací adresa, výchozí splatnost; hledání, archivace (nemazat – budou na ně odkazovat faktury) |
 | Společnosti | `/spolecnosti` | správa společností uživatele (napříč všemi) |

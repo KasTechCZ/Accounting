@@ -78,6 +78,7 @@ jobs:
             temp/sessions/**
             log/*.log
             log/*.html
+            storage/expenses/**
 
       - name: Clear Nette cache (temp/cache)
         env:

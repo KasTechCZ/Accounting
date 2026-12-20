@@ -31,6 +31,11 @@ final class RouterFactory
 		$router->addRoute('objednavky/nova', 'Order:add');
 		$router->addRoute('objednavky/<id \d+>', 'Order:detail');
 		$router->addRoute('objednavky/<id \d+>/upravit', 'Order:edit');
+		$router->addRoute('naklady', 'Expense:default');
+		$router->addRoute('naklady/novy', 'Expense:add');
+		$router->addRoute('naklady/vycist', 'Expense:extract');
+		$router->addRoute('naklady/<id \d+>', 'Expense:edit');
+		$router->addRoute('naklady/<id \d+>/priloha', 'Expense:attachment');
 		$router->addRoute('<presenter>/<action>[/<id>]', 'Home:default');
 		return $router;
 	}

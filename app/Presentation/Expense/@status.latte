@@ -1,0 +1,9 @@
+{define expenseStatus, $expense}
+	{if $expense->paid_at}
+		<span class="status status-paid">Uhrazen</span>
+	{elseif App\Model\Expense\ExpenseFacade::isOverdue($expense)}
+		<span class="status status-overdue">Po splatnosti</span>
+	{else}
+		<span class="status status-issued">Neuhrazen</span>
+	{/if}
+{/define}
