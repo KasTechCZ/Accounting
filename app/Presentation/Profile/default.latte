@@ -1,0 +1,27 @@
+{block content}
+<h1 n:block=title>Můj profil</h1>
+<p class="muted">Účet založen {$profile->created_at|date:'j. n. Y'}.</p>
+
+<section class="form-card profile-card">
+	<h2 class="card-title">Osobní údaje</h2>
+	{control profileForm}
+</section>
+
+<section class="form-card profile-card">
+	<h2 class="card-title">Změna hesla</h2>
+	<p class="muted">Po změně hesla budete odhlášeni na všech ostatních zařízeních.</p>
+	{control passwordForm}
+</section>
+
+<section class="form-card profile-card" n:if="$companies">
+	<h2 class="card-title">Moje společnosti</h2>
+	<ul class="members">
+		<li n:foreach="$companies as $item">
+			<div class="member-info">
+				<a n:href="Company:edit $item['company']->id"><strong>{$item['company']->name}</strong></a>
+				<span class="muted" n:if="$item['company']->ico">IČO {$item['company']->ico}</span>
+			</div>
+			<span n:class="role, $item['role'] === 'owner' ? role-owner">{$roles[$item['role']] ?? $item['role']}</span>
+		</li>
+	</ul>
+</section>

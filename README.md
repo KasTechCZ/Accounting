@@ -51,6 +51,7 @@ docker compose down -v                   # smaže i data DB
 | Objednávky | `/objednavky` | přijaté objednávky zákazníků, stavy nová / potvrzená / vyfakturovaná / zrušená, tisk; vyfakturování jedné i více objednávek jednou fakturou |
 | Náklady | `/naklady` | přijaté faktury a účtenky: dodavatel, kategorie, částky po sazbách DPH (u neplátce jen celkem), splatnost, úhrada, příloha (PDF / obrázek) |
 | Faktury | `/faktury` | vystavení, úprava (jen neuhrazené), kopie, úhrada, storno, tisk / PDF, QR platba |
+| Můj profil | `/profil` (odkaz = jméno v hlavičce) | jméno, e-mail (změna vyžaduje současné heslo), změna hesla – odhlásí ostatní zařízení; přehled mých společností a rolí |
 | Zákazníci | `/zakaznici` | fakturační údaje, dodací adresa, výchozí splatnost; hledání, archivace (nemazat – budou na ně odkazovat faktury) |
 | Společnosti | `/spolecnosti` | správa společností uživatele (napříč všemi) |
 

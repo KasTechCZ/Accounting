@@ -405,3 +405,10 @@ input.autofilled, select.autofilled { background: #fffbe6; }
 .profit dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .profit dt:last-of-type, .profit dd:last-of-type { font-weight: 700; color: var(--text); }
 .profit dd.negative { color: var(--danger); }
+
+/* Profile */
+.profile-card { margin-bottom: 1.5rem; }
+.profile-card form table tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 1.25rem; }
+.topbar .user-link { color: var(--muted); text-decoration: none; }
+.topbar .user-link:hover, .topbar .user-link.active { color: var(--text); text-decoration: underline; }
+.profile-card form table tbody tr:has(input[type=submit]) { grid-column: 1 / -1; }
