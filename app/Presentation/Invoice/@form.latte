@@ -1,6 +1,8 @@
 {* Shared invoice form (add + edit) *}
+{import '../Accessory/@items.latte'}
+
 {define invoiceForm, bool $vatPayer}
-<form n:name=invoiceForm class="invoice-form" data-vat-payer="{$vatPayer ? 1 : 0}">
+<form n:name=invoiceForm class="items-form" data-vat-payer="{$vatPayer ? 1 : 0}">
 	<ul class="errors" n:ifcontent>
 		<li n:foreach="$form->getOwnErrors() as $error">{$error}</li>
 	</ul>
@@ -31,54 +33,19 @@
 				{label payment_method /}
 				{input payment_method}
 			</div>
+			<div class="field field-wide" n:ifset="$form['order_ids']">
+				{label order_ids /}
+				<div class="checkbox-list">
+					{foreach $form['order_ids']->getItems() as $key => $label}
+						<label n:name="order_ids:$key"><input n:name="order_ids:$key"> {$label}</label>
+					{/foreach}
+				</div>
+				<span class="error" n:ifcontent>{inputError order_ids}</span>
+			</div>
 		</div>
 	</div>
 
-	<div class="form-card">
-		<h2>Položky</h2>
-		<div class="table-wrap items-wrap">
-			<table class="items" data-items>
-				<thead>
-					<tr>
-						<th class="col-desc">Popis</th>
-						<th class="col-qty">Množství</th>
-						<th class="col-unit">Jedn.</th>
-						<th class="col-price">Cena/j. {if $vatPayer}bez DPH{/if}</th>
-						<th class="col-vat" n:if="$vatPayer">DPH</th>
-						<th class="col-total num">Celkem {if $vatPayer}bez DPH{/if}</th>
-						<th></th>
-					</tr>
-				</thead>
-				<tbody>
-					<tr n:foreach="$form['items']->getComponents() as $row" data-item>
-						<td class="col-desc">
-							{input $row['description']}
-							<span class="error" n:ifcontent>{inputError $row['description']}</span>
-						</td>
-						<td class="col-qty">
-							{input $row['quantity']}
-							<span class="error" n:ifcontent>{inputError $row['quantity']}</span>
-						</td>
-						<td class="col-unit">{input $row['unit']}</td>
-						<td class="col-price">
-							{input $row['unit_price']}
-							<span class="error" n:ifcontent>{inputError $row['unit_price']}</span>
-						</td>
-						<td class="col-vat" n:if="$vatPayer">{input $row['vat_rate']}</td>
-						<td class="col-total num" data-row-total></td>
-						<td><button type="button" class="icon-button" data-remove-item title="Odebrat položku">×</button></td>
-					</tr>
-				</tbody>
-			</table>
-		</div>
-		<button type="button" class="button button-secondary" data-add-item>+ Přidat položku</button>
-
-		<dl class="form-totals">
-			<dt n:if="$vatPayer">Základ</dt><dd n:if="$vatPayer" data-total-base>–</dd>
-			<dt n:if="$vatPayer">DPH</dt><dd n:if="$vatPayer" data-total-vat>–</dd>
-			<dt>Celkem</dt><dd data-total>–</dd>
-		</dl>
-	</div>
+	{include itemsCard, items: $form['items'], vatPayer: $vatPayer}
 
 	<div class="form-card">
 		<div class="field">
@@ -91,5 +58,5 @@
 		{input send class: button}
 	</div>
 </form>
-<script src="{$basePath}/js/invoice-form.js" defer></script>
+<script src="{$basePath}/js/items-form.js" defer></script>
 {/define}

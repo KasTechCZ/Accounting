@@ -248,9 +248,9 @@ ul.errors { list-style: none; padding: .75rem 1rem; margin: 0 0 1rem; background
 .card-danger { border-color: var(--danger); }
 .card-danger .stat { color: var(--danger); }
 
-/* Invoice form */
-.invoice-form .form-card { max-width: none; margin-bottom: 1rem; }
-.invoice-form h2 { margin-bottom: .75rem; }
+/* Invoice and order forms */
+.items-form .form-card { max-width: none; margin-bottom: 1rem; }
+.items-form h2 { margin-bottom: .75rem; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1rem 1.25rem; }
 .field label { display: block; font-weight: 500; margin-bottom: .25rem; }
 .field-wide { grid-column: 1 / -1; }
@@ -336,9 +336,9 @@ table.items .col-total { width: 14%; white-space: nowrap; padding-top: .7rem; }
 }
 
 /* Items table must not inherit the default-renderer form table layout */
-.invoice-form table.items tbody { display: table-row-group; }
-.invoice-form table.items th, .invoice-form table.items td { display: table-cell; margin: 0; }
-.invoice-form table.items th:empty { display: table-cell; }
+.items-form table.items tbody { display: table-row-group; }
+.items-form table.items th, .items-form table.items td { display: table-cell; margin: 0; }
+.items-form table.items th:empty { display: table-cell; }
 
 /* Company members (same card as the company form) */
 .members-card { margin-top: 1.5rem; }
@@ -366,3 +366,22 @@ table.items .col-total { width: 14%; white-space: nowrap; padding-top: .7rem; }
 	.member-add-row { flex-wrap: wrap; }
 	.member-add-email { flex-basis: 100%; }
 }
+
+/* Orders */
+.status-order-new { background: var(--info-bg); color: var(--info); }
+.status-order-confirmed { background: #fff4e0; color: #9a5b00; }
+.status-order-invoiced { background: var(--success-bg); color: var(--success); }
+.status-order-cancelled { background: var(--bg); color: var(--muted); text-decoration: line-through; }
+table.list .col-check { width: 1%; padding-right: 0; }
+.bulk-actions { display: flex; justify-content: flex-end; align-items: center; gap: 1rem; margin-top: .75rem; flex-wrap: wrap; }
+.checkbox-list { display: flex; flex-direction: column; gap: .35rem; }
+.field .checkbox-list label { display: flex; align-items: center; gap: .5rem; font-weight: 400; margin: 0; }
+.checkbox-list input { width: auto; }
+.bulk-form table.list th, .bulk-form table.list td { display: table-cell; margin: 0; padding: .75rem .6rem; }
+.bulk-form table.list th { font-weight: 600; margin: 0; }
+.bulk-form table.list th:empty { display: table-cell; }
+.bulk-form table.list .col-check { padding-right: 0; }
+.bulk-form .bulk-actions input[type=submit] { width: auto; }
+.order-invoices { margin-bottom: 1.25rem; }
+.invoiced-summary { margin: .5rem 0 0; color: var(--muted); }
+.invoiced-summary strong { color: var(--text); }

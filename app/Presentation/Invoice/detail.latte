@@ -1,4 +1,5 @@
 {import '@status.latte'}
+{import '../Accessory/@document.latte'}
 
 {block title}Faktura {$invoice->number}{/block}
 
@@ -18,6 +19,10 @@
 		</div>
 	</div>
 	<p n:if="$invoice->paid_at" class="muted">Uhrazena {$invoice->paid_at|date:'j. n. Y'}.</p>
+	<p n:if="count($orders)" class="muted">
+		Objednávky:
+		{foreach $orders as $o}<a n:href="Order:detail $o->id, q: null, filter: null">{$o->number}</a>{sep}, {/sep}{/foreach}
+	</p>
 </div>
 
 <article class="invoice-doc">
@@ -124,16 +129,3 @@
 	</footer>
 </article>
 {/block}
-
-{define party, array $party}
-	<p>
-		<strong>{$party['name']}</strong><br>
-		{$party['street']}<br>
-		{$party['zip']} {$party['city']}
-		{if ($party['country'] ?? 'CZ') !== 'CZ'}<br>{$countries[$party['country']] ?? $party['country']}{/if}
-	</p>
-	<p>
-		{if $party['ico'] ?? null}IČO: {$party['ico']}<br>{/if}
-		{if $party['dic'] ?? null}DIČ: {$party['dic']}{/if}
-	</p>
-{/define}

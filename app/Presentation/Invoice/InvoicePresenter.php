@@ -7,12 +7,13 @@ use App\Model\Invoice\InvoiceCalculator;
 use App\Model\Invoice\InvoiceException;
 use App\Model\Invoice\InvoiceFacade;
 use App\Model\Invoice\QrPayment;
+use App\Model\Order\OrderFacade;
 use App\Presentation\Accessory\CompanyScopedPresenter;
+use App\Presentation\Accessory\ItemRows;
 use App\Presentation\Accessory\SubjectFormFields;
 use Nette\Application\Attributes\Persistent;
 use Nette\Application\UI\Form;
 use Nette\Database\Table\ActiveRow;
-use Nette\Forms\Container;
 
 
 /**
@@ -35,6 +36,7 @@ final class InvoicePresenter extends CompanyScopedPresenter
 	public function __construct(
 		private readonly InvoiceFacade $invoiceFacade,
 		private readonly CustomerFacade $customerFacade,
+		private readonly OrderFacade $orderFacade,
 	) {
 		parent::__construct();
 	}
@@ -51,7 +53,7 @@ final class InvoicePresenter extends CompanyScopedPresenter
 	}
 
 
-	public function actionAdd(?int $customerId = null, ?int $copyFrom = null): void
+	public function actionAdd(?int $customerId = null, ?int $copyFrom = null, ?int $fromOrder = null): void
 	{
 		$defaults = ['issue_date' => new \DateTimeImmutable('today'), 'payment_method' => 'transfer'];
 		$items = [];
@@ -63,7 +65,21 @@ final class InvoicePresenter extends CompanyScopedPresenter
 				'payment_method' => $source['payment_method'],
 				'note' => $source['note'],
 			];
-			$items = $this->itemsToDefaults($source);
+			$items = ItemRows::toDefaults($this->invoiceFacade->getItems($copyFrom));
+		}
+		if ($fromOrder !== null) {
+			$order = $this->orderFacade->get($this->getCompanyId(), $fromOrder)
+				?? $this->error('Objednávka nebyla nalezena.');
+			if (!OrderFacade::isOpen($order)) {
+				$this->flashMessage('Fakturovat lze jen otevřenou objednávku.', 'info');
+				$this->redirect('Order:detail', $fromOrder);
+			}
+			$defaults = [
+				'customer_id' => $order['customer_id'],
+				'order_ids' => [$fromOrder],
+				'note' => 'Dílčí fakturace dle objednávky č. ' . ($order['customer_reference'] ?? $order['number']) . '.',
+			] + $defaults;
+			$items = ItemRows::toDefaults($this->orderFacade->getItems($fromOrder));
 		}
 		if ($customerId !== null && $this->customerFacade->get($this->getCompanyId(), $customerId)) {
 			$defaults['customer_id'] = $customerId;
@@ -88,7 +104,9 @@ final class InvoicePresenter extends CompanyScopedPresenter
 			$this->redirect('detail', $id);
 		}
 
-		$this->setFormDefaults($this->invoice->toArray(), $this->itemsToDefaults($this->invoice));
+		$defaults = $this->invoice->toArray();
+		$defaults['order_ids'] = array_keys($this->invoiceFacade->getOrders($id)->fetchPairs('id', 'id'));
+		$this->setFormDefaults($defaults, ItemRows::toDefaults($this->invoiceFacade->getItems($id)));
 	}
 
 
@@ -134,6 +152,7 @@ final class InvoicePresenter extends CompanyScopedPresenter
 		$this->template->countries = SubjectFormFields::Countries;
 		$this->template->isEditable = InvoiceFacade::isEditable($invoice);
 		$this->template->isOverdue = InvoiceFacade::isOverdue($invoice);
+		$this->template->orders = $this->invoiceFacade->getOrders($id);
 	}
 
 
@@ -194,18 +213,14 @@ final class InvoicePresenter extends CompanyScopedPresenter
 			->setHtmlAttribute('rows', 2)
 			->addRule($form::MaxLength, null, 2000);
 
-		$items = $form->addContainer('items');
-		foreach ($this->getItemKeys() as $key) {
-			$this->addItemRow($items->addContainer($key), $vatPayer);
+		$orders = $this->orderFacade->getLinkableOptions($this->getCompanyId(), $this->invoice ? (int) $this->invoice['id'] : null);
+		if ($orders) {
+			$form->addCheckboxList('order_ids', 'Objednávky', $orders);
 		}
 
-		$form->addSubmit('send', $this->invoice ? 'Uložit fakturu' : 'Vystavit fakturu');
+		ItemRows::add($form, ItemRows::keys($this->getHttpRequest(), $this->itemRows), $vatPayer);
 
-		$form->onValidate[] = function (Form $form): void {
-			if (!$this->getFilledItems($form)) {
-				$form->addError('Přidejte alespoň jednu položku.');
-			}
-		};
+		$form->addSubmit('send', $this->invoice ? 'Uložit fakturu' : 'Vystavit fakturu');
 		$form->onSuccess[] = $this->invoiceFormSucceeded(...);
 		return $form;
 	}
@@ -222,7 +237,7 @@ final class InvoicePresenter extends CompanyScopedPresenter
 				$this->getCompanyId(),
 				$this->invoice ? (int) $this->invoice['id'] : null,
 				$values,
-				$this->getFilledItems($form),
+				ItemRows::filled($form),
 			);
 		} catch (InvoiceException $e) {
 			$form->addError($e->getMessage());
@@ -231,57 +246,6 @@ final class InvoicePresenter extends CompanyScopedPresenter
 
 		$this->flashMessage($this->invoice ? 'Faktura byla uložena.' : 'Faktura byla vystavena.', 'success');
 		$this->redirect('detail', ['id' => $id, 'q' => null, 'filter' => null]);
-	}
-
-
-	private function addItemRow(Container $row, bool $vatPayer): void
-	{
-		$description = $row->addText('description')
-			->setHtmlAttribute('placeholder', 'Popis položky')
-			->addRule(Form::MaxLength, null, 500);
-		$row->addFloat('quantity')
-			->setDefaultValue(1)
-			->setHtmlAttribute('step', 'any')
-			->addConditionOn($description, Form::Filled)
-				->setRequired('Zadejte množství.');
-		$row->addText('unit')
-			->setHtmlAttribute('placeholder', 'ks')
-			->addRule(Form::MaxLength, null, 20);
-		$row->addFloat('unit_price')
-			->setHtmlAttribute('step', 'any')
-			->addConditionOn($description, Form::Filled)
-				->setRequired('Zadejte cenu.');
-		if ($vatPayer) {
-			$row->addSelect('vat_rate', null, array_combine(InvoiceCalculator::VatRates, array_map(
-				fn(int $rate): string => $rate . ' %',
-				InvoiceCalculator::VatRates,
-			)))->setDefaultValue(InvoiceCalculator::VatRates[0]);
-		}
-	}
-
-
-	/** @return list<array<string, mixed>> */
-	private function getFilledItems(Form $form): array
-	{
-		$result = [];
-		$rows = $form->getUntrustedValues('array')['items'] ?? [];
-		foreach (is_array($rows) ? $rows : [] as $row) {
-			if (is_array($row) && trim((string) ($row['description'] ?? '')) !== '') {
-				$result[] = $row;
-			}
-		}
-		return $result;
-	}
-
-
-	/** @return list<int|string> */
-	private function getItemKeys(): array
-	{
-		$posted = $this->getHttpRequest()->getPost('items');
-		if (is_array($posted) && $posted) {
-			return array_values(array_filter(array_keys($posted), fn($key): bool => (bool) preg_match('~^\d{1,3}$~', (string) $key)));
-		}
-		return range(0, max($this->itemRows, 1) - 1);
 	}
 
 
@@ -294,23 +258,6 @@ final class InvoicePresenter extends CompanyScopedPresenter
 		$this->itemRows = max(count($items), 1);
 		$defaults['items'] = $items;
 		$this->getComponent('invoiceForm')->setDefaults($defaults);
-	}
-
-
-	/** @return list<array<string, mixed>> */
-	private function itemsToDefaults(ActiveRow $invoice): array
-	{
-		$items = [];
-		foreach ($this->invoiceFacade->getItems((int) $invoice['id']) as $item) {
-			$items[] = [
-				'description' => $item['description'],
-				'quantity' => (float) $item['quantity'],
-				'unit' => $item['unit'],
-				'unit_price' => (float) $item['unit_price'],
-				'vat_rate' => (int) round((float) $item['vat_rate']),
-			];
-		}
-		return $items;
 	}
 
 
