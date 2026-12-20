@@ -6,8 +6,7 @@ use Nette\Database\Table\ActiveRow;
 
 
 /**
- * Base for modules whose data belong to a company (invoices, documents, …).
- * Guarantees a current company; filter all queries by getCompanyId().
+ * Base for company-bound modules; filter all queries by getCompanyId().
  */
 abstract class CompanyScopedPresenter extends SecuredPresenter
 {
@@ -25,6 +24,13 @@ abstract class CompanyScopedPresenter extends SecuredPresenter
 		}
 
 		$this->company = $company;
+	}
+
+
+	protected function beforeRender(): void
+	{
+		parent::beforeRender();
+		$this->template->company = $this->company;
 	}
 
 
