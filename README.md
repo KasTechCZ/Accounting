@@ -37,6 +37,7 @@ docker compose down -v                   # smaže i data DB
   - po přepnutí společnosti se přesměruje na `default` akci modulu.
 - Tabulky modulů mají sloupec `company_id` s FK na `companies(id)` `ON DELETE CASCADE`; facade modulu bere `companyId` v každé metodě (vzor: `CustomerFacade`).
 - **Objednávky ↔ faktury** jsou N:N (`invoice_orders`): jedna faktura může pokrýt více objednávek jednoho zákazníka, objednávka může být fakturována po částech (ve formuláři faktury se objednávky připojují ručně). Číslo objednávky `OBJRRRRNNNN`.
+- **Náklad ↔ objednávka** je N:1 (`expenses.order_id`): náklad patří nejvýš k jedné objednávce; detail objednávky ukazuje její náklady a zisk (vyfakturováno bez DPH − náklady bez DPH).
 - **Náklady – vyčtení dokladu**: po výběru souboru se údaje vyplní samy: ISDOC (samostatný i vložený v PDF) → textová vrstva PDF (heuristiky, vlastní IČO/DIČ se přeskočí) → název dodavatele z ARES podle IČO. Obrázky se jen uloží jako příloha.
 - **Náklady**: interní číslo `NRRRRNNNN`; přílohy se ukládají do `storage/expenses/<company>/` mimo veřejný web (`.htaccess` deny, deploy je nepřepisuje) a stahují se přes presenter s kontrolou společnosti.
 - **Faktury**: číslo `RRRRNNNN` v rámci společnosti a roku (= variabilní symbol); údaje dodavatele a odběratele se při uložení kopírují do faktury (JSON), pozdější změny zákazníka fakturu nezmění. Částky se počítají v haléřích (`InvoiceCalculator`), DPH ze součtu základů po sazbách (21 / 12 / 0 %). Neplátce DPH vystavuje fakturu bez DPH.

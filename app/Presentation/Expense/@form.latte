@@ -31,7 +31,7 @@
 				</datalist>
 				<span class="error" n:ifcontent>{inputError supplier_name}</span>
 			</div>
-			{foreach [supplier_ico, supplier_dic, document_number, variable_symbol, category] as $name}
+			{foreach [supplier_ico, supplier_dic, document_number, variable_symbol, category, order_id] as $name}
 				<div class="field">
 					{label $name /}
 					{input $name}

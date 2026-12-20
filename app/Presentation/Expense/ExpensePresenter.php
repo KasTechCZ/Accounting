@@ -56,9 +56,12 @@ final class ExpensePresenter extends CompanyScopedPresenter
 	}
 
 
-	public function actionAdd(?int $copyFrom = null): void
+	public function actionAdd(?int $copyFrom = null, ?int $orderId = null): void
 	{
 		$defaults = ['issue_date' => new \DateTimeImmutable('today'), 'payment_method' => 'transfer', 'category' => 'other'];
+		if ($orderId !== null && isset($this->expenseFacade->getOrderOptions($this->getCompanyId())[$orderId])) {
+			$defaults['order_id'] = $orderId;
+		}
 		if ($copyFrom !== null) {
 			$source = $this->loadExpense($copyFrom)->toArray();
 			unset($source['id'], $source['number'], $source['document_number'], $source['variable_symbol'], $source['paid_at']);
@@ -195,6 +198,9 @@ final class ExpensePresenter extends CompanyScopedPresenter
 				->addRule($form::Pattern, 'Variabilní symbol může mít nejvýše 10 číslic.', '\d{1,10}');
 		$form->addSelect('category', 'Kategorie', ExpenseFacade::Categories)
 			->setRequired();
+		$currentOrder = $this->expense ? $this->expense['order_id'] : null;
+		$form->addSelect('order_id', 'Objednávka', $this->expenseFacade->getOrderOptions($this->getCompanyId(), is_int($currentOrder) ? $currentOrder : null))
+			->setPrompt('— bez objednávky —');
 		$form->addText('description', 'Popis')
 			->setHtmlAttribute('placeholder', 'Za co je doklad')
 			->addRule($form::MaxLength, null, 255);
@@ -259,6 +265,10 @@ final class ExpensePresenter extends CompanyScopedPresenter
 		}
 
 		$this->flashMessage($this->expense ? 'Doklad byl uložen.' : 'Doklad byl přidán.', 'success');
+		$orderId = $values['order_id'] ?? null;
+		if (!$this->expense && is_int($orderId) && $this->getParameter('orderId') !== null) {
+			$this->redirect('Order:detail', $orderId);
+		}
 		$this->redirect('default', ['q' => null, 'filter' => null, 'category' => null]);
 	}
 
