@@ -1,0 +1,97 @@
+{block content}
+<div class="page-header">
+	<h1 n:block=title>Kniha jízd</h1>
+	<span class="actions-bar">
+		<a n:href="Vehicle:" class="button button-secondary">Vozidla</a>
+		<a n:href="add vehicleId: $selectedVehicle" class="button" n:if="$vehicles">Zapsat jízdu</a>
+	</span>
+</div>
+
+{if !$vehicles}
+	<div class="empty">
+		<p>Pro vedení knihy jízd nejdříve zaregistrujte vozidlo.</p>
+		<a n:href="Vehicle:add" class="button">Zaregistrovat vozidlo</a>
+	</div>
+{else}
+	<div class="toolbar">
+		<nav class="tabs">
+			<a n:href="this vehicle: null" n:class="$selectedVehicle === null ? active">Všechna vozidla</a>
+			<a n:foreach="$vehicles as $id => $label" n:href="this vehicle: $id" n:class="$selectedVehicle === $id ? active">{$label}</a>
+		</nav>
+		<nav class="tabs" n:if="count($years) > 1">
+			<a n:foreach="$years as $y" n:href="this year: $y" n:class="$selectedYear === $y ? active">{$y}</a>
+		</nav>
+	</div>
+
+	<div class="cards cards-wide stats" n:if="$summaries">
+		<div n:foreach="$summaries as $s" class="card">
+			<span>{$s->label} · {$selectedYear}</span>
+			<strong class="stat">{$s->totalKm()|number:0, ',', ' '} km</strong>
+			<span>služebně {$s->businessKm|number:0, ',', ' '} km ({$s->businessShare()|number:1, ',', ' '} %), soukromě {$s->privateKm|number:0, ',', ' '} km</span>
+			{if $s->privateVehicle}
+				{if $s->compensation() !== null}
+					<span>Náhrada <strong>{$s->compensation()|money}</strong>
+						<small class="muted">(základní {$s->basicCompensation()|money} + PHM {$s->fuelCompensation()|money})</small></span>
+				{else}
+					<span class="muted">Pro výpočet náhrady doplňte u <a n:href="Vehicle:edit $s->vehicleId">vozidla</a> spotřebu a sazby pro rok {$selectedYear}.</span>
+				{/if}
+			{/if}
+		</div>
+	</div>
+
+	{if count($trips)}
+		<div class="table-wrap">
+			<table class="list">
+				<thead>
+					<tr>
+						<th>Datum</th>
+						<th n:if="$selectedVehicle === null">Vozidlo</th>
+						<th>Řidič</th>
+						<th>Trasa</th>
+						<th>Účel</th>
+						<th class="num">Tachometr</th>
+						<th class="num">Km</th>
+					</tr>
+				</thead>
+				<tbody>
+					<tr n:foreach="$trips as $trip">
+						<td><a n:href="edit $trip->id">{$trip->trip_date|date:'j. n. Y'}</a></td>
+						<td n:if="$selectedVehicle === null">{$trip->ref('vehicles', 'vehicle_id')?->registration}</td>
+						<td>{$trip->driver}</td>
+						<td class="cell-wrap">{$trip->origin} → {$trip->destination}</td>
+						<td class="cell-wrap">
+							{if $trip->type === 'private'}<span class="badge">{$types['private']}</span>{else}{$trip->purpose}{/if}
+						</td>
+						<td class="num">
+							{$trip->odometer_start|number:0, ',', ' '} – {$trip->odometer_end|number:0, ',', ' '}
+							{ifset $gaps[$trip->id]}
+								<br><span class="status status-overdue" title="Jízda nenavazuje na stav tachometru předchozí jízdy">
+									{$gaps[$trip->id] > 0 ? 'nezapsáno ' . $gaps[$trip->id] . ' km' : 'překryv ' . abs($gaps[$trip->id]) . ' km'}
+								</span>
+							{/ifset}
+						</td>
+						<td class="num">{$trip->distance|number:0, ',', ' '}</td>
+					</tr>
+				</tbody>
+			</table>
+		</div>
+
+		<div class="export-bar">
+			<span class="export-title">Export pro účetní</span>
+			<span class="export-period">
+				<strong>{$selectedYear}</strong>
+				<a n:href="export year: $selectedYear, vehicle: $selectedVehicle">CSV</a>
+			</span>
+			<span class="export-period">
+				<strong>Vše</strong>
+				<a n:href="export year: null, vehicle: $selectedVehicle">CSV</a>
+			</span>
+			<small class="muted">Chronologicky po vozidlech{if $selectedVehicle !== null}, jen vybrané vozidlo{/if}.</small>
+		</div>
+	{else}
+		<div class="empty">
+			<p>V roce {$selectedYear} nejsou zapsané žádné jízdy.</p>
+			<a n:href="add vehicleId: $selectedVehicle" class="button">Zapsat jízdu</a>
+		</div>
+	{/if}
+{/if}

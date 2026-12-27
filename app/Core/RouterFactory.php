@@ -46,6 +46,13 @@ final class RouterFactory
 		$router->addRoute('dane/dph/<period \d{4}-(?:Q[1-4]|\d{2})>/priznani', 'Tax:vatReturn');
 		$router->addRoute('dane/dph/<period \d{4}-(?:Q[1-4]|\d{2})>/kontrolni-hlaseni', 'Tax:controlStatement');
 		$router->addRoute('dane/prijmy/<year \d{4}>', 'Tax:income');
+		$router->addRoute('vozidla', 'Vehicle:default');
+		$router->addRoute('vozidla/nove', 'Vehicle:add');
+		$router->addRoute('vozidla/<id \d+>', 'Vehicle:edit');
+		$router->addRoute('kniha-jizd', 'Trip:default');
+		$router->addRoute('kniha-jizd/nova', 'Trip:add');
+		$router->addRoute('kniha-jizd/export', 'Trip:export');
+		$router->addRoute('kniha-jizd/<id \d+>', 'Trip:edit');
 		$router->addRoute('ares', 'Ares:default');
 		$router->addRoute('<presenter>/<action>[/<id>]', 'Home:default');
 		return $router;

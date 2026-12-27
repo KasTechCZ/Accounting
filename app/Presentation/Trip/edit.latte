@@ -1,0 +1,10 @@
+{import '@form.latte'}
+
+{block content}
+<p class="breadcrumb"><a n:href="default">Kniha jízd</a> / Upravit</p>
+<div class="page-header">
+	<h1 n:block=title>Jízda {$trip->trip_date|date:'j. n. Y'}</h1>
+	<a n:href="delete! $trip->id" class="button button-secondary" onclick="return confirm('Smazat jízdu?')">Smazat</a>
+</div>
+
+{include tripForm}

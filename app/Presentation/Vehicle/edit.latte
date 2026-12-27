@@ -1,0 +1,52 @@
+{block content}
+<p class="breadcrumb"><a n:href="Trip:">Kniha jízd</a> / <a n:href="default archived: false">Vozidla</a> / Upravit</p>
+<div class="page-header">
+	<h1 n:block=title>{$vehicle->name} ({$vehicle->registration})</h1>
+	{if $vehicle->archived_at}
+		<span class="badge">vyřazeno {$vehicle->archived_at|date:'j. n. Y'}</span>
+		<a n:href="archive! $vehicle->id, archive: false" class="button button-secondary">Obnovit</a>
+	{else}
+		<span class="actions-bar">
+			<a n:href="Trip: vehicle: $vehicle->id" class="button button-secondary">Jízdy vozidla</a>
+			<a n:href="Trip:add vehicleId: $vehicle->id" class="button">Zapsat jízdu</a>
+			<a n:href="archive! $vehicle->id" class="button button-secondary">Vyřadit</a>
+		</span>
+	{/if}
+</div>
+
+<p class="muted">Aktuální stav tachometru podle knihy jízd: <strong>{$nextOdometer|number:0, ',', ' '} km</strong></p>
+
+<div class="form-card">
+	{control vehicleForm}
+</div>
+
+<h2 class="section-title">Náhrady za použití soukromého vozidla</h2>
+{if $isPrivate}
+	<p class="muted">
+		Za služební jízdy soukromým vozidlem náleží základní náhrada za každý km a náhrada za spotřebované PHM
+		(km × spotřeba dle TP / 100 × cena PHM). Sazby se mění vyhláškou MPSV každý rok, výchozí hodnoty proto ověřte.
+		OSVČ může místo náhrad uplatnit paušál na dopravu – pak se kniha jízd pro tento účel nevede.
+	</p>
+	<div class="form-card">
+		{control ratesForm}
+	</div>
+	{if count($rates)}
+		<div class="table-wrap">
+			<table class="list">
+				<thead><tr><th>Rok</th><th class="num">Základní náhrada</th><th class="num">Cena PHM</th></tr></thead>
+				<tbody>
+					<tr n:foreach="$rates as $rate">
+						<td>{$rate->year}</td>
+						<td class="num">{$rate->rate_per_km|number:2, ',', ' '} Kč/km</td>
+						<td class="num">{if $rate->fuel_price !== null}{$rate->fuel_price|number:2, ',', ' '} Kč{else}–{/if}</td>
+					</tr>
+				</tbody>
+			</table>
+		</div>
+	{/if}
+{else}
+	<p class="muted">
+		Vozidlo je v obchodním majetku – náklady (PHM, servis, odpisy) se uplatňují jako náklady a kniha jízd slouží
+		k prokázání služebních jízd. Při soukromém použití se náklady i odpočet DPH krátí poměrem služebních km.
+	</p>
+{/if}
