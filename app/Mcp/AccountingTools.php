@@ -85,6 +85,23 @@ final class AccountingTools
 			],
 		];
 
+		$vehicleFields = [
+			'name' => ['type' => 'string', 'description' => 'Značka a model'], 'registration' => ['type' => 'string', 'description' => 'SPZ'],
+			'vin' => ['type' => 'string'],
+			'ownership' => ['type' => 'string', 'enum' => array_keys(VehicleFacade::Ownerships), 'default' => VehicleFacade::OwnershipBusiness],
+			'fuel' => ['type' => 'string', 'enum' => array_keys(VehicleFacade::Fuels), 'default' => 'petrol'],
+			'consumption' => ['type' => 'number', 'description' => 'Kombinovaná spotřeba dle TP, l nebo kWh / 100 km'],
+			'odometer_initial' => ['type' => 'integer', 'description' => 'Stav tachometru při zařazení'],
+			'in_use_from' => $date('Používáno pro podnikání od'), 'default_driver' => ['type' => 'string'], 'note' => ['type' => 'string'],
+		];
+		$tripFields = [
+			'vehicle_id' => ['type' => 'integer'], 'trip_date' => $date('Datum jízdy'), 'driver' => ['type' => 'string'],
+			'origin' => ['type' => 'string'], 'destination' => ['type' => 'string'], 'purpose' => ['type' => 'string'],
+			'type' => ['type' => 'string', 'enum' => array_keys(TripFacade::Types)],
+			'odometer_start' => ['type' => 'integer'], 'odometer_end' => ['type' => 'integer'],
+			'distance' => ['type' => 'integer', 'minimum' => 1], 'note' => ['type' => 'string'],
+		];
+
 		$tools = [
 			new Tool('list_companies', 'Seznam společností', 'Společnosti, ke kterým má uživatel přístup, s rolí a daňovým nastavením.',
 				['properties' => new \stdClass], false, fn(array $a, McpContext $c): array => $this->listCompanies($c)),
@@ -150,6 +167,10 @@ final class AccountingTools
 			new Tool('list_vehicles', 'Seznam vozidel', 'Vozidla společnosti (služební / soukromá) se stavem tachometru.',
 				['properties' => $companyId + ['archived' => ['type' => 'boolean', 'default' => false]]], false,
 				fn(array $a, McpContext $c): array => $this->listVehicles($a, $c)),
+
+			new Tool('get_vehicle', 'Detail vozidla', 'Vozidlo se stavem tachometru a uloženými sazbami náhrad po letech.',
+				['properties' => ['vehicle_id' => ['type' => 'integer']], 'required' => ['vehicle_id']], false,
+				fn(array $a, McpContext $c): array => $this->vehicleDetail($this->row('vehicles', $a['vehicle_id'] ?? null, $c))),
 
 			new Tool('list_trips', 'Kniha jízd', 'Jízdy za rok (výchozí letošní), volitelně jen jednoho vozidla, se souhrnem km a náhrad.',
 				['properties' => $companyId + ['vehicle_id' => ['type' => 'integer'], 'year' => ['type' => 'integer']] + $paging], false,
@@ -226,6 +247,30 @@ final class AccountingTools
 					'distance' => ['type' => 'integer', 'minimum' => 1], 'note' => ['type' => 'string'],
 				], 'required' => ['vehicle_id', 'origin', 'destination']], true,
 				fn(array $a, McpContext $c): array => $this->createTrip($a, $c)),
+
+			new Tool('update_trip', 'Upravit jízdu', 'Změní zadané údaje jízdy; ostatní zůstanou. distance přepočítá odometer_end.',
+				['properties' => ['trip_id' => ['type' => 'integer']] + $tripFields, 'required' => ['trip_id']], true,
+				fn(array $a, McpContext $c): array => $this->updateTrip($a, $c)),
+
+			new Tool('delete_trip', 'Smazat jízdu', 'Nevratně smaže jízdu z knihy jízd.',
+				['properties' => ['trip_id' => ['type' => 'integer']], 'required' => ['trip_id']], true,
+				fn(array $a, McpContext $c): array => $this->deleteTrip($a, $c), destructive: true),
+
+			new Tool('create_vehicle', 'Zaregistrovat vozidlo', 'Nové vozidlo. ownership: business = obchodní majetek, private = soukromé používané pro podnikání.',
+				['properties' => $companyId + $vehicleFields, 'required' => ['name', 'registration']], true,
+				fn(array $a, McpContext $c): array => $this->createVehicle($a, $c)),
+
+			new Tool('update_vehicle', 'Upravit vozidlo', 'Změní zadané údaje vozidla; archived = vyřadit / obnovit.',
+				['properties' => ['vehicle_id' => ['type' => 'integer']] + $vehicleFields + ['archived' => ['type' => 'boolean']], 'required' => ['vehicle_id']], true,
+				fn(array $a, McpContext $c): array => $this->updateVehicle($a, $c)),
+
+			new Tool('set_vehicle_rates', 'Nastavit sazby náhrad', 'Sazby pro soukromé vozidlo na rok: základní náhrada Kč/km a cena PHM Kč/l (kWh).',
+				['properties' => [
+					'vehicle_id' => ['type' => 'integer'], 'year' => ['type' => 'integer'],
+					'rate_per_km' => ['type' => 'number', 'description' => 'Výchozí dle vyhlášky, je-li známa'],
+					'fuel_price' => ['type' => 'number', 'description' => 'Vyhláška nebo cena z dokladu'],
+				], 'required' => ['vehicle_id', 'year']], true,
+				fn(array $a, McpContext $c): array => $this->setVehicleRates($a, $c)),
 		];
 
 		$result = [];
@@ -687,7 +732,190 @@ final class AccountingTools
 	}
 
 
+	/**
+	 * @param array<string, mixed> $a
+	 * @return array<string, mixed>
+	 */
+	private function updateTrip(array $a, McpContext $c): array
+	{
+		$trip = $this->row('trips', $a['trip_id'] ?? null, $c);
+		$companyId = (int) $trip['company_id'];
+		$data = $trip->toArray();
+		foreach (['driver', 'origin', 'destination', 'purpose', 'type', 'note'] as $key) {
+			if (array_key_exists($key, $a)) {
+				$data[$key] = self::string($a, $key);
+			}
+		}
+		if (isset($a['vehicle_id'])) {
+			$data['vehicle_id'] = (int) $this->row('vehicles', $a['vehicle_id'], $c)['id'];
+		}
+		$data['trip_date'] = self::date($a, 'trip_date') ?? $data['trip_date'];
+		foreach (['odometer_start', 'odometer_end'] as $key) {
+			if (isset($a[$key])) {
+				$data[$key] = (int) $a[$key];
+			}
+		}
+		if (isset($a['distance'])) {
+			$data['odometer_end'] = (int) $data['odometer_start'] + (int) $a['distance'];
+		}
+		try {
+			$this->tripFacade->save($companyId, (int) $trip['id'], $data);
+		} catch (VehicleException $e) {
+			throw new ToolException($e->getMessage());
+		}
+		return self::trip($this->row('trips', $trip['id'], $c));
+	}
+
+
+	/**
+	 * @param array<string, mixed> $a
+	 * @return array<string, mixed>
+	 */
+	private function deleteTrip(array $a, McpContext $c): array
+	{
+		$trip = $this->row('trips', $a['trip_id'] ?? null, $c);
+		$this->tripFacade->delete((int) $trip['company_id'], (int) $trip['id']);
+		return ['deleted' => self::trip($trip)];
+	}
+
+
+	/**
+	 * @param array<string, mixed> $a
+	 * @return array<string, mixed>
+	 */
+	private function createVehicle(array $a, McpContext $c): array
+	{
+		$company = $this->company($a, $c);
+		try {
+			$id = $this->vehicleFacade->create((int) $company['id'], self::vehicleData($a) + [
+				'ownership' => VehicleFacade::OwnershipBusiness,
+				'fuel' => 'petrol',
+				'odometer_initial' => 0,
+			]);
+		} catch (VehicleException $e) {
+			throw new ToolException($e->getMessage());
+		}
+		return $this->vehicleDetail($this->row('vehicles', $id, $c));
+	}
+
+
+	/**
+	 * @param array<string, mixed> $a
+	 * @return array<string, mixed>
+	 */
+	private function updateVehicle(array $a, McpContext $c): array
+	{
+		$vehicle = $this->row('vehicles', $a['vehicle_id'] ?? null, $c);
+		$companyId = (int) $vehicle['company_id'];
+		try {
+			$data = self::vehicleData($a);
+			if ($data) {
+				$this->vehicleFacade->update($companyId, (int) $vehicle['id'], $data);
+			}
+		} catch (VehicleException $e) {
+			throw new ToolException($e->getMessage());
+		}
+		if (isset($a['archived'])) {
+			$this->vehicleFacade->setArchived($companyId, (int) $vehicle['id'], (bool) $a['archived']);
+		}
+		return $this->vehicleDetail($this->row('vehicles', $vehicle['id'], $c));
+	}
+
+
+	/**
+	 * @param array<string, mixed> $a
+	 * @return array<string, mixed>
+	 */
+	private function setVehicleRates(array $a, McpContext $c): array
+	{
+		$vehicle = $this->row('vehicles', $a['vehicle_id'] ?? null, $c);
+		$year = (int) ($a['year'] ?? 0);
+		if ($year < 2000 || $year > 2100) {
+			throw new ToolException('Neplatný rok.');
+		}
+		$current = $this->vehicleFacade->getRates($vehicle, $year);
+		$rate = is_numeric($a['rate_per_km'] ?? null) ? (float) $a['rate_per_km'] : $current['rate_per_km']
+			?? throw new ToolException("Pro rok $year neznám sazbu základní náhrady – zadejte rate_per_km.");
+		$fuel = is_numeric($a['fuel_price'] ?? null) ? (float) $a['fuel_price'] : $current['fuel_price'];
+		if ($rate < 0 || $rate > 100 || ($fuel !== null && ($fuel < 0 || $fuel > 1000))) {
+			throw new ToolException('Sazba musí být 0–100 Kč/km, cena PHM 0–1000 Kč.');
+		}
+		$this->vehicleFacade->saveRates((int) $vehicle['company_id'], (int) $vehicle['id'], $year, $rate, $fuel);
+		return $this->vehicleDetail($vehicle);
+	}
+
+
+	/** @return array<string, mixed> */
+	private function vehicleDetail(ActiveRow $vehicle): array
+	{
+		$rates = [];
+		foreach ($this->vehicleFacade->findRates((int) $vehicle['id']) as $row) {
+			$rates[] = [
+				'year' => (int) $row['year'],
+				'rate_per_km' => (float) $row['rate_per_km'],
+				'fuel_price' => $row['fuel_price'] === null ? null : (float) $row['fuel_price'],
+			];
+		}
+		return self::vehicle($vehicle) + [
+			'odometer_initial' => (int) $vehicle['odometer_initial'],
+			'in_use_from' => self::dateOut($vehicle['in_use_from']),
+			'note' => $vehicle['note'],
+			'odometer' => $this->tripFacade->nextOdometer($vehicle),
+			'rates' => $rates,
+		];
+	}
+
+
 	// ---- helpers ----
+
+	/**
+	 * Vehicle columns present in the arguments, validated.
+	 * @param array<string, mixed> $a
+	 * @return array<string, mixed>
+	 */
+	private static function vehicleData(array $a): array
+	{
+		$data = [];
+		foreach (['name', 'registration', 'vin', 'default_driver', 'note'] as $key) {
+			if (array_key_exists($key, $a)) {
+				$data[$key] = self::string($a, $key);
+			}
+		}
+		foreach (['name' => 'název', 'registration' => 'SPZ'] as $key => $label) {
+			if (array_key_exists($key, $data) && $data[$key] === '') {
+				throw new ToolException("Vyplňte $label vozidla.");
+			}
+		}
+		if (($data['vin'] ?? '') !== '' && !preg_match('~^[A-HJ-NPR-Z0-9]{17}$~i', (string) $data['vin'])) {
+			throw new ToolException('VIN má 17 znaků (písmena a číslice).');
+		}
+		if (isset($a['ownership'])) {
+			$data['ownership'] = isset(VehicleFacade::Ownerships[self::string($a, 'ownership')])
+				? self::string($a, 'ownership')
+				: throw new ToolException('ownership: business nebo private.');
+		}
+		if (isset($a['fuel'])) {
+			$data['fuel'] = isset(VehicleFacade::Fuels[self::string($a, 'fuel')])
+				? self::string($a, 'fuel')
+				: throw new ToolException('Neznámé palivo.');
+		}
+		if (array_key_exists('consumption', $a)) {
+			$consumption = is_numeric($a['consumption']) ? (float) $a['consumption'] : null;
+			if ($consumption !== null && ($consumption < 0 || $consumption > 100)) {
+				throw new ToolException('Spotřeba musí být 0–100.');
+			}
+			$data['consumption'] = $consumption;
+		}
+		if (isset($a['odometer_initial'])) {
+			$data['odometer_initial'] = max(0, (int) $a['odometer_initial']);
+		}
+		if (array_key_exists('in_use_from', $a)) {
+			$data['in_use_from'] = self::date($a, 'in_use_from');
+		}
+		return $data;
+	}
+
+
 
 	/** @param array<string, mixed> $a */
 	private function company(array $a, McpContext $c): ActiveRow
