@@ -17,6 +17,7 @@ final class Tool
 		public readonly array $inputSchema,
 		public readonly bool $write,
 		public readonly \Closure $handler,
+		public readonly bool $destructive = false,
 	) {
 	}
 
@@ -32,7 +33,7 @@ final class Tool
 			'annotations' => [
 				'title' => $this->title,
 				'readOnlyHint' => !$this->write,
-				'destructiveHint' => false,
+				'destructiveHint' => $this->destructive,
 				'openWorldHint' => false,
 			],
 		];
