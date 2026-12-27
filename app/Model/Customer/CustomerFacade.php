@@ -2,6 +2,7 @@
 
 namespace App\Model\Customer;
 
+use App\Model\Audit\AuditLog;
 use App\Model\Common\SubjectNormalizer;
 use Nette;
 use Nette\Database\Table\ActiveRow;
@@ -26,6 +27,7 @@ final class CustomerFacade
 
 	public function __construct(
 		private readonly Nette\Database\Explorer $database,
+		private readonly AuditLog $auditLog,
 	) {
 	}
 
@@ -73,7 +75,9 @@ final class CustomerFacade
 			throw new DuplicateCustomerException('Customer with this IČO already exists.', previous: $e);
 		}
 
-		return $row instanceof ActiveRow ? (int) $row['id'] : (int) $row;
+		$id = $row instanceof ActiveRow ? (int) $row['id'] : (int) $row;
+		$this->log(null, $this->getOrFail($companyId, $id));
+		return $id;
 	}
 
 
@@ -83,19 +87,30 @@ final class CustomerFacade
 	 */
 	public function update(int $companyId, int $customerId, array $data): void
 	{
+		$customer = $this->getOrFail($companyId, $customerId);
+		$before = $customer->toArray();
 		try {
-			$this->getOrFail($companyId, $customerId)->update($this->normalize($data));
+			$customer->update($this->normalize($data));
 		} catch (Nette\Database\UniqueConstraintViolationException $e) {
 			throw new DuplicateCustomerException('Customer with this IČO already exists.', previous: $e);
 		}
+		$this->log($before, $customer);
 	}
 
 
 	public function setArchived(int $companyId, int $customerId, bool $archived): void
 	{
-		$this->getOrFail($companyId, $customerId)->update([
-			'archived_at' => $archived ? new \DateTimeImmutable : null,
-		]);
+		$customer = $this->getOrFail($companyId, $customerId);
+		$before = $customer->toArray();
+		$customer->update(['archived_at' => $archived ? new \DateTimeImmutable : null]);
+		$this->log($before, $customer);
+	}
+
+
+	/** @param array<string, mixed>|null $before */
+	private function log(?array $before, ActiveRow $customer): void
+	{
+		$this->auditLog->record('customer', (int) $customer['id'], (int) $customer['company_id'], $before, $customer->toArray(), (string) $customer['name']);
 	}
 
 

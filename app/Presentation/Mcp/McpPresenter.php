@@ -5,6 +5,7 @@ namespace App\Presentation\Mcp;
 use App\Mcp\McpContext;
 use App\Mcp\McpServer;
 use App\Model\Api\ApiTokenFacade;
+use App\Model\Audit\AuditActor;
 use Nette;
 use Nette\Application\Responses\JsonResponse;
 use Nette\Http\IResponse;
@@ -19,6 +20,7 @@ final class McpPresenter extends Nette\Application\UI\Presenter
 	public function __construct(
 		private readonly McpServer $server,
 		private readonly ApiTokenFacade $tokens,
+		private readonly AuditActor $auditActor,
 	) {
 		parent::__construct();
 	}
@@ -56,6 +58,7 @@ final class McpPresenter extends Nette\Application\UI\Presenter
 			$this->sendJson(McpServer::error(null, -32600, 'Batch requests are not supported.'));
 		}
 
+		$this->auditActor->set($identity['userId'], AuditActor::SourceMcp);
 		$result = $this->server->handle($message, new McpContext($identity['userId'], $identity['scope']));
 		if ($result === null) {
 			$response->setCode(IResponse::S202_Accepted);

@@ -2,6 +2,7 @@
 
 namespace App\Model\Company;
 
+use App\Model\Audit\AuditLog;
 use App\Model\Common\SubjectNormalizer;
 use Nette;
 use Nette\Database\Table\ActiveRow;
@@ -52,6 +53,7 @@ final class CompanyFacade
 
 	public function __construct(
 		private readonly Nette\Database\Explorer $database,
+		private readonly AuditLog $auditLog,
 	) {
 	}
 
@@ -93,6 +95,9 @@ final class CompanyFacade
 				'role' => self::RoleOwner,
 			]);
 
+			$company = $this->database->table('companies')->get($companyId);
+			$this->auditLog->record('company', $companyId, $companyId, null, $company?->toArray(), (string) ($company['name'] ?? ''));
+			$this->logMember($companyId, $userId, null, self::RoleOwner);
 			return $companyId;
 		});
 	}
@@ -105,7 +110,9 @@ final class CompanyFacade
 	{
 		$company = $this->getForUser($companyId, $userId)
 			?? throw new Nette\InvalidStateException("User $userId is not a member of company $companyId.");
+		$before = $company->toArray();
 		$company->update($this->normalize($data));
+		$this->auditLog->record('company', $companyId, $companyId, $before, $company->toArray(), (string) $company['name']);
 	}
 
 
@@ -162,6 +169,7 @@ final class CompanyFacade
 			'user_id' => (int) $user['id'],
 			'role' => $role,
 		]);
+		$this->logMember($companyId, (int) $user['id'], null, $role);
 	}
 
 
@@ -175,6 +183,7 @@ final class CompanyFacade
 				$this->assertNotLastOwner($companyId);
 			}
 			$this->membership($companyId, $userId)->update(['role' => $role]);
+			$this->logMember($companyId, $userId, $current, $role);
 		});
 	}
 
@@ -186,11 +195,28 @@ final class CompanyFacade
 			$this->assertOwner($companyId, $actingUserId);
 		}
 		$this->database->transaction(function () use ($companyId, $userId): void {
-			if ($this->lockMembership($companyId, $userId) === self::RoleOwner) {
+			$role = $this->lockMembership($companyId, $userId);
+			if ($role === self::RoleOwner) {
 				$this->assertNotLastOwner($companyId);
 			}
 			$this->membership($companyId, $userId)->delete();
+			$this->logMember($companyId, $userId, $role, null);
 		});
+	}
+
+
+	/** Membership change; null role = not a member. */
+	private function logMember(int $companyId, int $userId, ?string $oldRole, ?string $newRole): void
+	{
+		$name = (string) $this->database->table('users')->where('id', $userId)->fetchField('name');
+		$this->auditLog->record(
+			'member',
+			$userId,
+			$companyId,
+			$oldRole === null ? null : ['user' => $name, 'role' => $oldRole],
+			$newRole === null ? null : ['user' => $name, 'role' => $newRole],
+			$name,
+		);
 	}
 
 

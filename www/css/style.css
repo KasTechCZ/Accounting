@@ -451,3 +451,22 @@ ul.notice-warning { padding-left: 1.8rem; }
 .token-info dd { margin: 0; }
 .token-actions { display: flex; align-items: flex-end; gap: 1rem; flex-wrap: wrap; }
 .profile-card .token-actions form table tbody { display: flex; gap: 1rem; align-items: flex-end; }
+
+/* Change log */
+.history-section { margin-top: 2rem; }
+.history summary { cursor: pointer; font-weight: 600; margin-bottom: .75rem; }
+.audit-filter { gap: .5rem; justify-content: flex-start; }
+.audit-filter select { width: auto; min-width: 200px; }
+.audit-list td { vertical-align: top; }
+.audit-meta { white-space: nowrap; }
+.audit-changes { list-style: none; margin: 0; padding: 0; font-size: .875rem; }
+.audit-changes li { margin: .1rem 0; }
+.audit-field { color: var(--muted); }
+.audit-old { color: var(--danger); text-decoration: line-through; }
+.audit-new { color: var(--success); }
+.audit-changes .audit-old, .audit-changes .audit-new { display: inline; }
+.audit-changes li > .audit-old + .audit-old, .audit-changes li > .audit-new + .audit-new { display: block; margin-left: 1rem; }
+.audit-action { display: inline-block; font-size: .75rem; padding: .05rem .45rem; border-radius: 999px; background: var(--info-bg); color: var(--info); }
+.audit-create { background: var(--success-bg); color: var(--success); }
+.audit-delete { background: var(--danger-bg); color: var(--danger); }
+.pagination { display: flex; justify-content: center; align-items: center; gap: 1rem; margin-top: 1rem; }

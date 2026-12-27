@@ -2,6 +2,7 @@
 
 namespace App\Presentation\Accessory;
 
+use App\Model\Audit\AuditLog;
 use App\Model\Company\CompanyFacade;
 use App\Model\Company\CurrentCompany;
 use Nette;
@@ -17,10 +18,12 @@ abstract class SecuredPresenter extends Nette\Application\UI\Presenter
 
 	protected CurrentCompany $currentCompany;
 	protected CompanyFacade $companyFacade;
+	protected AuditLog $auditLog;
 
 
-	public function injectCompanyContext(CurrentCompany $currentCompany, CompanyFacade $companyFacade): void
+	public function injectCompanyContext(CurrentCompany $currentCompany, CompanyFacade $companyFacade, AuditLog $auditLog): void
 	{
+		$this->auditLog = $auditLog;
 		$this->currentCompany = $currentCompany;
 		$this->companyFacade = $companyFacade;
 	}
@@ -45,6 +48,13 @@ abstract class SecuredPresenter extends Nette\Application\UI\Presenter
 		parent::beforeRender();
 		$this->template->currentCompany = $this->currentCompany->get();
 		$this->template->userCompanies = $this->companyFacade->findByUser($this->getUserId());
+	}
+
+
+	/** Passes the change history of one record to the template ($history, rendered by @history.latte). */
+	protected function showHistory(string $entity, int $entityId, ?int $companyId): void
+	{
+		$this->template->history = $this->auditLog->findByEntity($companyId, $entity, $entityId)->limit(100);
 	}
 
 

@@ -1,3 +1,4 @@
+{import '../Accessory/@history.latte'}
 {import '@form.latte'}
 
 {block content}
@@ -8,3 +9,7 @@
 </div>
 
 {include tripForm}
+
+<section class="history-section">
+	{include history, entries: $history}
+</section>

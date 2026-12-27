@@ -2,6 +2,7 @@
 
 namespace App\Mcp;
 
+use App\Model\Audit\AuditLog;
 use App\Model\Common\AresClient;
 use App\Model\Common\CzechIdentifiers;
 use App\Model\Company\CompanyFacade;
@@ -48,6 +49,7 @@ final class AccountingTools
 		private readonly AresClient $ares,
 		private readonly VehicleFacade $vehicleFacade,
 		private readonly TripFacade $tripFacade,
+		private readonly AuditLog $auditLog,
 	) {
 	}
 
@@ -175,6 +177,12 @@ final class AccountingTools
 			new Tool('list_trips', 'Kniha jízd', 'Jízdy za rok (výchozí letošní), volitelně jen jednoho vozidla, se souhrnem km a náhrad.',
 				['properties' => $companyId + ['vehicle_id' => ['type' => 'integer'], 'year' => ['type' => 'integer']] + $paging], false,
 				fn(array $a, McpContext $c): array => $this->listTrips($a, $c)),
+
+			new Tool('get_audit_log', 'Log změn', 'Kdo, kdy a co změnil (nejnovější první). Volitelně jen jeden záznam: entity + entity_id.',
+				['properties' => $companyId + [
+					'entity' => ['type' => 'string', 'enum' => array_keys(AuditLog::Entities)],
+					'entity_id' => ['type' => 'integer'],
+				] + $paging], false, fn(array $a, McpContext $c): array => $this->auditLogPage($a, $c)),
 
 			// Write tools (token with write scope)
 			new Tool('create_customer', 'Založit zákazníka', 'Nový zákazník. Stačí IČO – chybějící údaje se doplní z ARES.',
@@ -863,6 +871,32 @@ final class AccountingTools
 			'odometer' => $this->tripFacade->nextOdometer($vehicle),
 			'rates' => $rates,
 		];
+	}
+
+
+	/**
+	 * @param array<string, mixed> $a
+	 * @return array<string, mixed>
+	 */
+	private function auditLogPage(array $a, McpContext $c): array
+	{
+		$company = $this->company($a, $c);
+		$entity = self::string($a, 'entity') ?: null;
+		$selection = $this->auditLog->findByCompany((int) $company['id'], $entity);
+		if (isset($a['entity_id'])) {
+			$selection->where('entity_id', (int) $a['entity_id']);
+		}
+		return $this->page($selection, $a, fn(ActiveRow $r): array => [
+			'id' => (int) $r['id'],
+			'time' => $r['created_at'] instanceof \DateTimeInterface ? $r['created_at']->format('Y-m-d H:i:s') : null,
+			'user' => $r['user_name'],
+			'source' => $r['source'],
+			'entity' => $r['entity'],
+			'entity_id' => $r['entity_id'],
+			'label' => $r['label'],
+			'action' => $r['action'],
+			'changes' => AuditLog::getChanges($r),
+		]);
 	}
 
 

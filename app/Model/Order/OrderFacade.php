@@ -2,6 +2,7 @@
 
 namespace App\Model\Order;
 
+use App\Model\Audit\AuditLog;
 use App\Model\Common\DocumentNumber;
 use App\Model\Invoice\InvoiceCalculator;
 use App\Model\Invoice\InvoiceException;
@@ -43,6 +44,7 @@ final class OrderFacade
 	public function __construct(
 		private readonly Nette\Database\Explorer $database,
 		private readonly InvoiceFacade $invoiceFacade,
+		private readonly AuditLog $auditLog,
 	) {
 	}
 
@@ -201,6 +203,7 @@ final class OrderFacade
 					throw new OrderException('Vyfakturovanou nebo zrušenou objednávku nelze upravit.');
 				}
 			}
+			$before = $order ? $this->state($order) : null;
 
 			$vatPayer = (bool) $company['vat_payer'];
 			$totals = InvoiceCalculator::calculate($items, $vatPayer);
@@ -246,6 +249,7 @@ final class OrderFacade
 				]);
 			}
 
+			$this->log($before, $this->getOrFail($companyId, $orderId));
 			return $orderId;
 		});
 	}
@@ -279,7 +283,7 @@ final class OrderFacade
 				self::StatusInvoiced => self::StatusConfirmed,
 				default => throw new OrderException('Objednávka je už otevřená.'),
 			};
-			$order->update(['status' => $status]);
+			$this->setStatus($order, $status);
 		});
 	}
 
@@ -342,7 +346,7 @@ final class OrderFacade
 			}
 
 			foreach ($orders as $order) {
-				$order->update(['status' => self::StatusInvoiced]);
+				$this->setStatus($order, self::StatusInvoiced);
 			}
 			return $invoiceId;
 		});
@@ -357,8 +361,32 @@ final class OrderFacade
 			if (!in_array($order['status'], $from, true)) {
 				throw new OrderException($error);
 			}
-			$order->update(['status' => $to]);
+			$this->setStatus($order, $to);
 		});
+	}
+
+
+	private function setStatus(ActiveRow $order, string $status): void
+	{
+		$before = $order->toArray();
+		$order->update(['status' => $status]);
+		$this->log($before, $order, withItems: false);
+	}
+
+
+	/** @param array<string, mixed>|null $before */
+	private function log(?array $before, ActiveRow $order, bool $withItems = true): void
+	{
+		$after = $withItems ? $this->state($order) : $order->toArray();
+		$this->auditLog->record('order', (int) $order['id'], (int) $order['company_id'], $before, $after, (string) $order['number']);
+	}
+
+
+	/** @return array<string, mixed> row with items as readable lines */
+	private function state(ActiveRow $order): array
+	{
+		$items = array_map(AuditLog::itemLine(...), array_values($this->getItems((int) $order['id'])->fetchAll()));
+		return $order->toArray() + ['items' => $items];
 	}
 
 

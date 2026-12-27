@@ -2,6 +2,7 @@
 
 namespace App\Model\Invoice;
 
+use App\Model\Audit\AuditLog;
 use App\Model\Common\DocumentNumber;
 use Nette;
 use Nette\Database\Table\ActiveRow;
@@ -47,6 +48,7 @@ final class InvoiceFacade
 
 	public function __construct(
 		private readonly Nette\Database\Explorer $database,
+		private readonly AuditLog $auditLog,
 	) {
 	}
 
@@ -189,6 +191,7 @@ final class InvoiceFacade
 					throw new InvoiceException('Uhrazenou nebo stornovanou fakturu nelze upravit.');
 				}
 			}
+			$before = $invoice ? $this->state($invoice) : null;
 
 			$vatPayer = (bool) $company['vat_payer'];
 			$totals = InvoiceCalculator::calculate($items, $vatPayer);
@@ -245,6 +248,7 @@ final class InvoiceFacade
 				$this->linkOrders($companyId, $invoiceId, (int) $customer['id'], $orderIds);
 			}
 
+			$this->log($before, $this->getOrFail($companyId, $invoiceId));
 			return $invoiceId;
 		});
 	}
@@ -297,7 +301,7 @@ final class InvoiceFacade
 		if ($invoice['status'] !== self::StatusIssued) {
 			throw new InvoiceException('Uhradit lze jen neuhrazenou fakturu.');
 		}
-		$invoice->update(['status' => self::StatusPaid, 'paid_at' => $paidAt]);
+		$this->change($invoice, ['status' => self::StatusPaid, 'paid_at' => $paidAt]);
 	}
 
 
@@ -307,7 +311,7 @@ final class InvoiceFacade
 		if ($invoice['status'] !== self::StatusPaid) {
 			throw new InvoiceException('Faktura není uhrazená.');
 		}
-		$invoice->update(['status' => self::StatusIssued, 'paid_at' => null]);
+		$this->change($invoice, ['status' => self::StatusIssued, 'paid_at' => null]);
 	}
 
 
@@ -317,7 +321,7 @@ final class InvoiceFacade
 		if ($invoice['status'] !== self::StatusIssued) {
 			throw new InvoiceException('Stornovat lze jen neuhrazenou fakturu.');
 		}
-		$invoice->update(['status' => self::StatusCancelled]);
+		$this->change($invoice, ['status' => self::StatusCancelled]);
 	}
 
 
@@ -339,6 +343,34 @@ final class InvoiceFacade
 			'unpaidTotal' => (float) ($row['unpaid_total'] ?? 0),
 			'overdueCount' => (int) ($row['overdue_count'] ?? 0),
 			'overdueTotal' => (float) ($row['overdue_total'] ?? 0),
+		];
+	}
+
+
+	/** @param array<string, mixed> $values */
+	private function change(ActiveRow $invoice, array $values): void
+	{
+		$before = $invoice->toArray();
+		$invoice->update($values);
+		$this->log($before, $invoice, full: false);
+	}
+
+
+	/** @param array<string, mixed>|null $before */
+	private function log(?array $before, ActiveRow $invoice, bool $full = true): void
+	{
+		$after = $full ? $this->state($invoice) : $invoice->toArray();
+		$this->auditLog->record('invoice', (int) $invoice['id'], (int) $invoice['company_id'], $before, $after, (string) $invoice['number']);
+	}
+
+
+	/** @return array<string, mixed> row (without JSON snapshots) + items and linked orders */
+	private function state(ActiveRow $invoice): array
+	{
+		$id = (int) $invoice['id'];
+		return array_diff_key($invoice->toArray(), ['supplier' => true, 'customer' => true]) + [
+			'items' => array_map(AuditLog::itemLine(...), array_values($this->getItems($id)->fetchAll())),
+			'orders' => array_values(array_map('strval', $this->getOrders($id)->fetchPairs(null, 'number'))),
 		];
 	}
 

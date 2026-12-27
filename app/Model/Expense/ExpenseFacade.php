@@ -2,6 +2,7 @@
 
 namespace App\Model\Expense;
 
+use App\Model\Audit\AuditLog;
 use App\Model\Common\CzechIdentifiers;
 use App\Model\Common\DocumentNumber;
 use App\Model\Invoice\InvoiceCalculator;
@@ -56,6 +57,7 @@ final class ExpenseFacade
 	public function __construct(
 		private readonly Nette\Database\Explorer $database,
 		private readonly ExpenseAttachments $attachments,
+		private readonly AuditLog $auditLog,
 	) {
 	}
 
@@ -214,6 +216,7 @@ final class ExpenseFacade
 		$expense = $expenseId !== null ? $this->getOrFail($companyId, $expenseId) : null;
 		$values['order_id'] = $this->checkOrder($companyId, $values['order_id'], $expense);
 		$oldAttachment = $expense['attachment'] ?? null;
+		$before = $expense ? self::state($expense) : null;
 		$attachment = $upload && $upload->hasFile() ? $this->attachments->store($companyId, $upload) : null;
 		if ($attachment !== null) {
 			$values['attachment'] = $attachment;
@@ -241,19 +244,20 @@ final class ExpenseFacade
 		if ($attachment !== null && is_string($oldAttachment)) {
 			$this->attachments->delete($companyId, $oldAttachment);
 		}
+		$this->log($before, $this->getOrFail($companyId, $id));
 		return $id;
 	}
 
 
 	public function markPaid(int $companyId, int $expenseId, \DateTimeInterface $paidAt): void
 	{
-		$this->getOrFail($companyId, $expenseId)->update(['paid_at' => $paidAt]);
+		$this->change($companyId, $expenseId, ['paid_at' => $paidAt]);
 	}
 
 
 	public function markUnpaid(int $companyId, int $expenseId): void
 	{
-		$this->getOrFail($companyId, $expenseId)->update(['paid_at' => null]);
+		$this->change($companyId, $expenseId, ['paid_at' => null]);
 	}
 
 
@@ -261,7 +265,9 @@ final class ExpenseFacade
 	{
 		$expense = $this->getOrFail($companyId, $expenseId);
 		$file = $expense['attachment'];
+		$before = self::state($expense);
 		$expense->update(['attachment' => null, 'attachment_name' => null]);
+		$this->log($before, $expense);
 		if (is_string($file)) {
 			$this->attachments->delete($companyId, $file);
 		}
@@ -272,10 +278,43 @@ final class ExpenseFacade
 	{
 		$expense = $this->getOrFail($companyId, $expenseId);
 		$file = $expense['attachment'];
+		$before = self::state($expense);
+		$label = self::label($expense);
 		$expense->delete();
+		$this->auditLog->record('expense', $expenseId, $companyId, $before, null, $label);
 		if (is_string($file)) {
 			$this->attachments->delete($companyId, $file);
 		}
+	}
+
+
+	/** @param array<string, mixed> $values */
+	private function change(int $companyId, int $expenseId, array $values): void
+	{
+		$expense = $this->getOrFail($companyId, $expenseId);
+		$before = self::state($expense);
+		$expense->update($values);
+		$this->log($before, $expense);
+	}
+
+
+	/** @param array<string, mixed>|null $before */
+	private function log(?array $before, ActiveRow $expense): void
+	{
+		$this->auditLog->record('expense', (int) $expense['id'], (int) $expense['company_id'], $before, self::state($expense), self::label($expense));
+	}
+
+
+	/** @return array<string, mixed> row without the internal file name */
+	private static function state(ActiveRow $expense): array
+	{
+		return array_diff_key($expense->toArray(), ['attachment' => true]);
+	}
+
+
+	private static function label(ActiveRow $expense): string
+	{
+		return $expense['number'] . ' ' . $expense['supplier_name'];
 	}
 
 

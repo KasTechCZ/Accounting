@@ -1,3 +1,4 @@
+{import '../Accessory/@history.latte'}
 {block content}
 <p class="breadcrumb"><a n:href="Trip:">Kniha jízd</a> / <a n:href="default archived: false">Vozidla</a> / Upravit</p>
 <div class="page-header">
@@ -50,3 +51,7 @@
 		k prokázání služebních jízd. Při soukromém použití se náklady i odpočet DPH krátí poměrem služebních km.
 	</p>
 {/if}
+
+<section class="history-section">
+	{include history, entries: $history}
+</section>

@@ -2,6 +2,7 @@
 
 namespace App\Model\Api;
 
+use App\Model\Audit\AuditLog;
 use Nette;
 use Nette\Database\Table\ActiveRow;
 
@@ -22,6 +23,7 @@ final class ApiTokenFacade
 
 	public function __construct(
 		private readonly Nette\Database\Explorer $database,
+		private readonly AuditLog $auditLog,
 	) {
 	}
 
@@ -45,17 +47,31 @@ final class ApiTokenFacade
 			'last_used_at' => null,
 		];
 
+		$before = $this->state($userId);
 		$this->database->transaction(function () use ($userId, $values): void {
 			$this->database->table('api_tokens')->where('user_id', $userId)->delete();
 			$this->database->table('api_tokens')->insert($values + ['user_id' => $userId]);
 		});
+		$this->auditLog->record('api_token', $userId, null, $before, $this->state($userId), 'MCP token');
 		return $token;
 	}
 
 
 	public function revoke(int $userId): void
 	{
+		$before = $this->state($userId);
 		$this->database->table('api_tokens')->where('user_id', $userId)->delete();
+		if ($before !== null) {
+			$this->auditLog->record('api_token', $userId, null, $before, null, 'MCP token');
+		}
+	}
+
+
+	/** @return array<string, mixed>|null logged token data (never the hash) */
+	private function state(int $userId): ?array
+	{
+		$row = $this->getForUser($userId);
+		return $row ? ['token_hint' => $row['token_hint'], 'scope' => $row['scope']] : null;
 	}
 
 

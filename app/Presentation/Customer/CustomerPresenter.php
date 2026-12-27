@@ -51,6 +51,7 @@ final class CustomerPresenter extends CompanyScopedPresenter
 	public function renderEdit(): void
 	{
 		$this->template->customer = $this->customer;
+		$this->showHistory('customer', (int) $this->customer?->offsetGet('id'), $this->getCompanyId());
 	}
 
 

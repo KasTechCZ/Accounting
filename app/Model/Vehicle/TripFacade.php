@@ -2,6 +2,7 @@
 
 namespace App\Model\Vehicle;
 
+use App\Model\Audit\AuditLog;
 use Nette;
 use Nette\Database\Table\ActiveRow;
 use Nette\Database\Table\Selection;
@@ -26,6 +27,7 @@ final class TripFacade
 	public function __construct(
 		private readonly Nette\Database\Explorer $database,
 		private readonly VehicleFacade $vehicleFacade,
+		private readonly AuditLog $auditLog,
 	) {
 	}
 
@@ -109,18 +111,37 @@ final class TripFacade
 
 		if ($tripId === null) {
 			$row = $this->database->table('trips')->insert(['company_id' => $companyId] + $data);
-			return $row instanceof ActiveRow ? (int) $row['id'] : (int) $row;
+			$tripId = $row instanceof ActiveRow ? (int) $row['id'] : (int) $row;
+			$this->log(null, $this->get($companyId, $tripId));
+			return $tripId;
 		}
 
 		$trip = $this->get($companyId, $tripId) ?? throw new VehicleException('Jízda nebyla nalezena.');
+		$before = $trip->toArray();
 		$trip->update($data);
+		$this->log($before, $trip);
 		return $tripId;
 	}
 
 
 	public function delete(int $companyId, int $tripId): void
 	{
-		$this->database->table('trips')->where('company_id', $companyId)->where('id', $tripId)->delete();
+		$trip = $this->get($companyId, $tripId);
+		if ($trip) {
+			$before = $trip->toArray();
+			$trip->delete();
+			$this->log($before, null, $tripId, $companyId);
+		}
+	}
+
+
+	/** @param array<string, mixed>|null $before */
+	private function log(?array $before, ?ActiveRow $trip, ?int $id = null, ?int $companyId = null): void
+	{
+		$state = $trip?->toArray() ?? $before ?? [];
+		$date = $state['trip_date'] ?? null;
+		$label = ($date instanceof \DateTimeInterface ? $date->format('j. n. Y') . ' ' : '') . ($state['origin'] ?? '') . ' → ' . ($state['destination'] ?? '');
+		$this->auditLog->record('trip', $id ?? (int) $state['id'], $companyId ?? (int) $state['company_id'], $before, $trip?->toArray(), $label);
 	}
 
 
