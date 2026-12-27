@@ -1,6 +1,8 @@
 services:
 	- App\Core\RouterFactory::createRouter
 	- App\Model\Company\CurrentCompany
+	- App\Model\Audit\AuditActor
+	- App\Model\Audit\AuditLog
 	- App\Model\Expense\ExpenseAttachments(dir: %appDir%/../storage/expenses)
 	- App\Model\Expense\Extraction\ExpenseExtractor
 	- App\Model\Common\AresClient

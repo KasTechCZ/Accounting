@@ -126,6 +126,7 @@ final class InvoicePresenter extends CompanyScopedPresenter
 	{
 		$invoice = $this->loadInvoice($id);
 		$document = $this->invoiceFacade->getDocument($invoice);
+		$this->showHistory('invoice', $id, $this->getCompanyId());
 
 		$this->template->invoice = $invoice;
 		$this->template->items = $document->items;

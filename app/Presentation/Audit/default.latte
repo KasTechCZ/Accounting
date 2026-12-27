@@ -1,0 +1,57 @@
+{import '../Accessory/@history.latte'}
+
+{block content}
+<div class="page-header">
+	<h1 n:block=title>Log změn</h1>
+	<span class="muted">{$company->name}</span>
+</div>
+
+<form class="toolbar audit-filter" method="get" action="{link this entity: null, author: null, page: null}">
+	<select name="entity" onchange="this.form.submit()">
+		<option value="">Všechny záznamy</option>
+		<option n:foreach="$entities as $key => $label" value="{$key}" selected="{$selectedEntity === $key}">{$label}</option>
+	</select>
+	<select name="author" onchange="this.form.submit()" n:if="$authors">
+		<option value="">Všichni uživatelé</option>
+		<option n:foreach="$authors as $id => $name" value="{$id}" selected="{$selectedAuthor === $id}">{$name}</option>
+	</select>
+	<noscript><button class="button-secondary">Filtrovat</button></noscript>
+</form>
+
+{if count($entries)}
+	<div class="table-wrap">
+		<table class="list audit-list">
+			<thead>
+				<tr><th>Kdy / kdo</th><th>Záznam</th><th>Změna</th></tr>
+			</thead>
+			<tbody>
+				<tr n:foreach="$entries as $entry">
+					<td class="audit-meta">
+						{$entry->created_at|date:'j. n. Y H:i'}<br>
+						<small>{include auditWho, entry: $entry}</small>
+					</td>
+					<td class="cell-wrap">
+						<small class="muted">{App\Model\Audit\AuditLog::Entities[$entry->entity] ?? $entry->entity}</small><br>
+						{var $target = $links[$entry->entity] ?? null}
+						{var $targetId = $entry->entity === 'member' ? null : ($entry->entity === 'company' ? $entry->company_id : $entry->entity_id)}
+						{if $target && $targetId && $entry->action !== 'delete'}
+							<a n:href="$target $targetId, entity: null, author: null, page: null">{$entry->label ?? '#' . $entry->entity_id}</a>
+						{else}
+							{$entry->label ?? '#' . $entry->entity_id}
+						{/if}
+						<br><span class="audit-action audit-{$entry->action}">{App\Model\Audit\AuditLog::Actions[$entry->action] ?? $entry->action}</span>
+					</td>
+					<td class="cell-wrap">{include auditChanges, entry: $entry}</td>
+				</tr>
+			</tbody>
+		</table>
+	</div>
+
+	<nav class="pagination" n:if="$paginator->getPageCount() > 1">
+		<a n:if="!$paginator->isFirst()" n:href="this page: $paginator->getPage() - 1">← Novější</a>
+		<span class="muted">strana {$paginator->getPage()} z {$paginator->getPageCount()}</span>
+		<a n:if="!$paginator->isLast()" n:href="this page: $paginator->getPage() + 1">Starší →</a>
+	</nav>
+{else}
+	<div class="empty"><p>Zatím tu nejsou žádné změny.</p></div>
+{/if}

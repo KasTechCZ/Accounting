@@ -34,6 +34,7 @@ final class ProfilePresenter extends SecuredPresenter
 	public function renderDefault(): void
 	{
 		$userId = $this->getUserId();
+		$this->template->history = $this->auditLog->findForAccount($userId)->limit(100);
 		$this->template->profile = $this->userFacade->get($userId);
 		$companies = [];
 		foreach ($this->companyFacade->findByUser($userId) as $company) {

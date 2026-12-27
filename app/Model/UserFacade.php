@@ -2,6 +2,7 @@
 
 namespace App\Model;
 
+use App\Model\Audit\AuditLog;
 use Nette;
 use Nette\Database\Table\ActiveRow;
 use Nette\Security\AuthenticationException;
@@ -23,6 +24,7 @@ final class UserFacade implements Nette\Security\Authenticator, Nette\Security\I
 	public function __construct(
 		private readonly Nette\Database\Explorer $database,
 		private readonly Passwords $passwords,
+		private readonly AuditLog $auditLog,
 	) {
 	}
 
@@ -93,7 +95,9 @@ final class UserFacade implements Nette\Security\Authenticator, Nette\Security\I
 			throw new DuplicateEmailException('E-mail is already registered.', previous: $e);
 		}
 
-		return $row instanceof ActiveRow ? (int) $row['id'] : (int) $row;
+		$id = $row instanceof ActiveRow ? (int) $row['id'] : (int) $row;
+		$this->log(null, $this->get($id));
+		return $id;
 	}
 
 
@@ -110,11 +114,13 @@ final class UserFacade implements Nette\Security\Authenticator, Nette\Security\I
 			$values['email'] = $email;
 		}
 
+		$before = self::state($row);
 		try {
 			$row->update($values);
 		} catch (Nette\Database\UniqueConstraintViolationException $e) {
 			throw new DuplicateEmailException('E-mail is already registered.', previous: $e);
 		}
+		$this->log($before, $row);
 	}
 
 
@@ -126,7 +132,25 @@ final class UserFacade implements Nette\Security\Authenticator, Nette\Security\I
 		if (mb_strlen($newPassword) < self::PasswordMinLength) {
 			throw new Nette\InvalidArgumentException('Password is too short.');
 		}
+		$before = self::state($row);
 		$row->update(['password' => $this->passwords->hash($newPassword)]);
+		$this->log($before, $row);
+	}
+
+
+	/** @param array<string, mixed>|null $before */
+	private function log(?array $before, ?ActiveRow $row): void
+	{
+		if ($row) {
+			$this->auditLog->record('user', (int) $row['id'], null, $before, self::state($row), (string) $row['name']);
+		}
+	}
+
+
+	/** @return array<string, mixed> */
+	private static function state(ActiveRow $row): array
+	{
+		return ['name' => $row['name'], 'email' => $row['email'], 'password' => $row['password']];
 	}
 
 

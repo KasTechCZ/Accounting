@@ -1,0 +1,47 @@
+{* Change log rendering; entries = audit_log rows (AuditLog) *}
+{define auditChanges, $entry}
+	{var $changes = App\Model\Audit\AuditLog::getChanges($entry)}
+	<ul class="audit-changes" n:if="$changes">
+		<li n:foreach="$changes as $field => $change">
+			<span class="audit-field">{App\Model\Audit\AuditFormatter::field($field)}:</span>
+			{if is_array($change[0]) || is_array($change[1])}
+				{var $diff = App\Model\Audit\AuditFormatter::listDiff($change[0], $change[1])}
+				<span n:foreach="$diff[0] as $line" class="audit-old">− {$line}</span>
+				<span n:foreach="$diff[1] as $line" class="audit-new">+ {$line}</span>
+			{elseif $entry->action === 'create'}
+				{App\Model\Audit\AuditFormatter::value($entry->entity, $field, $change[1])}
+			{elseif $entry->action === 'delete'}
+				<span class="audit-old">{App\Model\Audit\AuditFormatter::value($entry->entity, $field, $change[0])}</span>
+			{else}
+				<span class="audit-old">{App\Model\Audit\AuditFormatter::value($entry->entity, $field, $change[0])}</span>
+				→ <span class="audit-new">{App\Model\Audit\AuditFormatter::value($entry->entity, $field, $change[1])}</span>
+			{/if}
+		</li>
+	</ul>
+{/define}
+
+{define auditWho, $entry}
+	{$entry->user_name ?? 'systém'}
+	<span n:if="$entry->source === 'mcp'" class="badge" title="Změna přes MCP (AI asistent)">MCP</span>
+{/define}
+
+{* History of one record (detail pages) *}
+{define history, $entries}
+	<details class="history" n:if="count($entries)">
+		<summary>Historie změn ({count($entries)})</summary>
+		<div class="table-wrap">
+			<table class="list audit-list">
+				<tbody>
+					<tr n:foreach="$entries as $entry">
+						<td class="audit-meta">
+							{$entry->created_at|date:'j. n. Y H:i'}<br>
+							<small>{include auditWho, entry: $entry}</small>
+						</td>
+						<td><span class="audit-action audit-{$entry->action}">{App\Model\Audit\AuditLog::Actions[$entry->action] ?? $entry->action}</span></td>
+						<td class="cell-wrap">{include auditChanges, entry: $entry}</td>
+					</tr>
+				</tbody>
+			</table>
+		</div>
+	</details>
+{/define}

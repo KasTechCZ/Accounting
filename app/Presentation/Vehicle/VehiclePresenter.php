@@ -54,6 +54,7 @@ final class VehiclePresenter extends CompanyScopedPresenter
 	public function renderEdit(): void
 	{
 		$this->template->vehicle = $this->vehicle;
+		$this->template->history = $this->auditLog->findByEntity($this->getCompanyId(), ['vehicle', 'vehicle_rates'], (int) $this->vehicle?->offsetGet('id'))->limit(100);
 		$this->template->rates = $this->vehicleFacade->findRates((int) $this->vehicle?->offsetGet('id'));
 		$this->template->nextOdometer = $this->vehicle ? $this->tripFacade->nextOdometer($this->vehicle) : 0;
 		$this->template->isPrivate = $this->vehicle?->offsetGet('ownership') === VehicleFacade::OwnershipPrivate;

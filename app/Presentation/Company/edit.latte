@@ -1,3 +1,4 @@
+{import '../Accessory/@history.latte'}
 {block content}
 <p class="breadcrumb"><a n:href="default">Společnosti</a> / Upravit</p>
 <h1 n:block=title>{$company->name}</h1>
@@ -53,4 +54,8 @@
 		<p class="error" n:ifcontent>{inputError email}</p>
 		<p class="muted">Uživatel musí mít v aplikaci účet. Vlastník spravuje uživatele společnosti, člen s ní jen pracuje.</p>
 	</form>
+</section>
+
+<section class="history-section">
+	{include history, entries: $history}
 </section>

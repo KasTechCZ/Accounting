@@ -2,6 +2,7 @@
 
 namespace App\Model\Vehicle;
 
+use App\Model\Audit\AuditLog;
 use Nette;
 use Nette\Database\Table\ActiveRow;
 use Nette\Database\Table\Selection;
@@ -48,6 +49,7 @@ final class VehicleFacade
 
 	public function __construct(
 		private readonly Nette\Database\Explorer $database,
+		private readonly AuditLog $auditLog,
 	) {
 	}
 
@@ -94,26 +96,32 @@ final class VehicleFacade
 		} catch (Nette\Database\UniqueConstraintViolationException $e) {
 			throw new VehicleException('Vozidlo s touto SPZ už existuje.', previous: $e);
 		}
-		return $row instanceof ActiveRow ? (int) $row['id'] : (int) $row;
+		$id = $row instanceof ActiveRow ? (int) $row['id'] : (int) $row;
+		$this->log(null, $this->getOrFail($companyId, $id));
+		return $id;
 	}
 
 
 	/** @param array<string, mixed> $data */
 	public function update(int $companyId, int $vehicleId, array $data): void
 	{
+		$vehicle = $this->getOrFail($companyId, $vehicleId);
+		$before = $vehicle->toArray();
 		try {
-			$this->getOrFail($companyId, $vehicleId)->update($this->normalize($data));
+			$vehicle->update($this->normalize($data));
 		} catch (Nette\Database\UniqueConstraintViolationException $e) {
 			throw new VehicleException('Vozidlo s touto SPZ už existuje.', previous: $e);
 		}
+		$this->log($before, $vehicle);
 	}
 
 
 	public function setArchived(int $companyId, int $vehicleId, bool $archived): void
 	{
-		$this->getOrFail($companyId, $vehicleId)->update([
-			'archived_at' => $archived ? new \DateTimeImmutable : null,
-		]);
+		$vehicle = $this->getOrFail($companyId, $vehicleId);
+		$before = $vehicle->toArray();
+		$vehicle->update(['archived_at' => $archived ? new \DateTimeImmutable : null]);
+		$this->log($before, $vehicle);
 	}
 
 
@@ -148,10 +156,19 @@ final class VehicleFacade
 
 	public function saveRates(int $companyId, int $vehicleId, int $year, float $ratePerKm, ?float $fuelPrice): void
 	{
-		$this->getOrFail($companyId, $vehicleId);
+		$vehicle = $this->getOrFail($companyId, $vehicleId);
+		$current = $this->database->table('vehicle_rates')->where('vehicle_id', $vehicleId)->where('year', $year)->fetch();
 		$this->database->query(
 			'INSERT INTO vehicle_rates ? ON DUPLICATE KEY UPDATE rate_per_km = VALUES(rate_per_km), fuel_price = VALUES(fuel_price)',
 			['vehicle_id' => $vehicleId, 'year' => $year, 'rate_per_km' => $ratePerKm, 'fuel_price' => $fuelPrice],
+		);
+		$this->auditLog->record(
+			'vehicle_rates',
+			$vehicleId,
+			$companyId,
+			$current ? array_diff_key($current->toArray(), ['vehicle_id' => 0]) : null,
+			['year' => $year, 'rate_per_km' => $ratePerKm, 'fuel_price' => $fuelPrice],
+			self::label($vehicle) . ", $year",
 		);
 	}
 
@@ -159,6 +176,13 @@ final class VehicleFacade
 	public static function label(ActiveRow $vehicle): string
 	{
 		return $vehicle['name'] . ' (' . $vehicle['registration'] . ')';
+	}
+
+
+	/** @param array<string, mixed>|null $before */
+	private function log(?array $before, ActiveRow $vehicle): void
+	{
+		$this->auditLog->record('vehicle', (int) $vehicle['id'], (int) $vehicle['company_id'], $before, $vehicle->toArray(), self::label($vehicle));
 	}
 
 

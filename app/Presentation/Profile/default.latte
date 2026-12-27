@@ -1,3 +1,4 @@
+{import '../Accessory/@history.latte'}
 {block content}
 <h1 n:block=title>Můj profil</h1>
 <p class="muted">Účet založen {$profile->created_at|date:'j. n. Y'}.</p>
@@ -50,4 +51,8 @@
 			<span n:class="role, $item['role'] === 'owner' ? role-owner">{$roles[$item['role']] ?? $item['role']}</span>
 		</li>
 	</ul>
+</section>
+
+<section class="history-section">
+	{include history, entries: $history}
 </section>

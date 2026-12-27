@@ -86,6 +86,7 @@ final class TripPresenter extends CompanyScopedPresenter
 	public function renderEdit(): void
 	{
 		$this->template->trip = $this->trip;
+		$this->showHistory('trip', (int) $this->trip?->offsetGet('id'), $this->getCompanyId());
 	}
 
 

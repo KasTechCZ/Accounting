@@ -98,6 +98,7 @@ final class OrderPresenter extends CompanyScopedPresenter
 	public function renderDetail(int $id): void
 	{
 		$order = $this->loadOrder($id);
+		$this->showHistory('order', $id, $this->getCompanyId());
 		$items = $this->orderFacade->getItems($id)->fetchAll();
 		$customer = $order['customer_id'] ? $this->customerFacade->get($this->getCompanyId(), (int) $order['customer_id']) : null;
 

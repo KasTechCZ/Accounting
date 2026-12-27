@@ -92,6 +92,7 @@ final class ExpensePresenter extends CompanyScopedPresenter
 	public function renderEdit(): void
 	{
 		$this->template->expense = $this->expense;
+		$this->showHistory('expense', (int) $this->expense?->offsetGet('id'), $this->getCompanyId());
 		$this->template->suppliers = $this->expenseFacade->getSuppliers($this->getCompanyId());
 		$this->template->isOverdue = $this->expense && ExpenseFacade::isOverdue($this->expense);
 	}

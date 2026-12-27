@@ -53,6 +53,7 @@ final class RouterFactory
 		$router->addRoute('kniha-jizd/nova', 'Trip:add');
 		$router->addRoute('kniha-jizd/export', 'Trip:export');
 		$router->addRoute('kniha-jizd/<id \d+>', 'Trip:edit');
+		$router->addRoute('log-zmen', 'Audit:default');
 		$router->addRoute('ares', 'Ares:default');
 		$router->addRoute('<presenter>/<action>[/<id>]', 'Home:default');
 		return $router;

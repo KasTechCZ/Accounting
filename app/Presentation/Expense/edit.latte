@@ -1,3 +1,4 @@
+{import '../Accessory/@history.latte'}
 {import '@form.latte'}
 {import '@status.latte'}
 
@@ -19,3 +20,7 @@
 <p n:if="$expense->paid_at" class="muted">Uhrazeno {$expense->paid_at|date:'j. n. Y'}.</p>
 
 {include expenseForm, vatPayer: (bool) $company->vat_payer, suppliers: $suppliers, expense: $expense}
+
+<section class="history-section">
+	{include history, entries: $history}
+</section>

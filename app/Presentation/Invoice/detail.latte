@@ -1,3 +1,4 @@
+{import '../Accessory/@history.latte'}
 {import '@status.latte'}
 {import '../Accessory/@document.latte'}
 
@@ -129,4 +130,8 @@
 		{if $supplier['web'] ?? null} · {$supplier['web']}{/if}
 	</footer>
 </article>
+
+<section class="history-section">
+	{include history, entries: $history}
+</section>
 {/block}

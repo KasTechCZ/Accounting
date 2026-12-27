@@ -38,6 +38,9 @@ final class CompanyPresenter extends SecuredPresenter
 	{
 		$companyId = $this->getCompanyId();
 		$this->template->company = $this->company;
+		$this->template->history = $this->auditLog->findByCompany((int) $this->company?->offsetGet('id'))
+			->where('entity', ['company', 'member'])
+			->limit(100);
 		$this->template->members = $this->companyFacade->findMembers($companyId);
 		$this->template->roles = CompanyFacade::Roles;
 		$this->template->isOwner = $this->companyFacade->getRole($companyId, $this->getUserId()) === CompanyFacade::RoleOwner;
