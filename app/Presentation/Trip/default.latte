@@ -58,8 +58,8 @@
 						<td><a n:href="edit $trip->id">{$trip->trip_date|date:'j. n. Y'}</a></td>
 						<td n:if="$selectedVehicle === null">{$trip->ref('vehicles', 'vehicle_id')?->registration}</td>
 						<td>{$trip->driver}</td>
-						<td>{$trip->origin} → {$trip->destination}</td>
-						<td>
+						<td class="cell-wrap">{$trip->origin} → {$trip->destination}</td>
+						<td class="cell-wrap">
 							{if $trip->type === 'private'}<span class="badge">{$types['private']}</span>{else}{$trip->purpose}{/if}
 						</td>
 						<td class="num">

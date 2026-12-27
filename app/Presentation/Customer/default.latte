@@ -33,7 +33,7 @@
 					<td><a n:href="edit $customer->id, q: null, archived: null">{$customer->name}</a></td>
 					<td>{$customer->ico}</td>
 					<td>{$customer->dic}{if $customer->vat_payer} <span class="badge">plátce DPH</span>{/if}</td>
-					<td>{$customer->street}, {$customer->zip} {$customer->city}{if $customer->country !== 'CZ'}, {$countries[$customer->country] ?? $customer->country}{/if}</td>
+					<td class="cell-wrap">{$customer->street}, {$customer->zip} {$customer->city}{if $customer->country !== 'CZ'}, {$countries[$customer->country] ?? $customer->country}{/if}</td>
 					<td>{$customer->email}</td>
 					<td class="actions">
 						{if $archived}

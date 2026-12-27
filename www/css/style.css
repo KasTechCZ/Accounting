@@ -104,8 +104,8 @@ form .description { display: block; color: var(--muted); font-size: .875rem; mar
 .topbar nav a.active { font-weight: 600; }
 .topbar nav .brand-link { color: var(--text); font-weight: 700; margin-right: .5rem; }
 .topbar span { display: flex; align-items: center; gap: .75rem; color: var(--muted); }
-.page { max-width: 960px; margin: 0 auto; padding: 2rem 16px; }
-.flashes-wide { max-width: 960px; }
+.page { max-width: 1280px; margin: 0 auto; padding: 2rem 16px; }
+.flashes-wide { max-width: 1280px; }
 
 h2 { font-size: 1.125rem; margin: 0; }
 .page-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin: 0 0 1.25rem; flex-wrap: wrap; }
