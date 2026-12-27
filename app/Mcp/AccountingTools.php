@@ -18,6 +18,10 @@ use App\Model\Tax\IncomeTaxFacade;
 use App\Model\Tax\TaxPeriod;
 use App\Model\Tax\VatFacade;
 use App\Model\Tax\VatSummary;
+use App\Model\Vehicle\TripFacade;
+use App\Model\Vehicle\TripSummary;
+use App\Model\Vehicle\VehicleException;
+use App\Model\Vehicle\VehicleFacade;
 use Nette\Database\Explorer;
 use Nette\Database\Table\ActiveRow;
 use Nette\Database\Table\Selection;
@@ -42,6 +46,8 @@ final class AccountingTools
 		private readonly VatFacade $vatFacade,
 		private readonly IncomeTaxFacade $incomeTaxFacade,
 		private readonly AresClient $ares,
+		private readonly VehicleFacade $vehicleFacade,
+		private readonly TripFacade $tripFacade,
 	) {
 	}
 
@@ -141,6 +147,14 @@ final class AccountingTools
 				['properties' => $companyId + ['year' => ['type' => 'integer']], 'required' => ['year']], false,
 				fn(array $a, McpContext $c): array => $this->incomeTax($a, $c)),
 
+			new Tool('list_vehicles', 'Seznam vozidel', 'Vozidla společnosti (služební / soukromá) se stavem tachometru.',
+				['properties' => $companyId + ['archived' => ['type' => 'boolean', 'default' => false]]], false,
+				fn(array $a, McpContext $c): array => $this->listVehicles($a, $c)),
+
+			new Tool('list_trips', 'Kniha jízd', 'Jízdy za rok (výchozí letošní), volitelně jen jednoho vozidla, se souhrnem km a náhrad.',
+				['properties' => $companyId + ['vehicle_id' => ['type' => 'integer'], 'year' => ['type' => 'integer']] + $paging], false,
+				fn(array $a, McpContext $c): array => $this->listTrips($a, $c)),
+
 			// Write tools (token with write scope)
 			new Tool('create_customer', 'Založit zákazníka', 'Nový zákazník. Stačí IČO – chybějící údaje se doplní z ARES.',
 				['properties' => $companyId + [
@@ -199,6 +213,19 @@ final class AccountingTools
 			new Tool('mark_expense_paid', 'Označit náklad jako uhrazený', 'Nastaví datum úhrady nákladu (výchozí dnes).',
 				['properties' => ['expense_id' => ['type' => 'integer'], 'paid_at' => $date('Datum úhrady')], 'required' => ['expense_id']], true,
 				fn(array $a, McpContext $c): array => $this->markExpensePaid($a, $c)),
+
+			new Tool('create_trip', 'Zapsat jízdu', 'Zápis do knihy jízd. Bez odometer_start navazuje na poslední jízdu; zadejte odometer_end nebo distance.',
+				['properties' => [
+					'vehicle_id' => ['type' => 'integer'],
+					'trip_date' => $date('Datum jízdy (výchozí dnes)'),
+					'driver' => ['type' => 'string', 'description' => 'Výchozí řidič vozidla'],
+					'origin' => ['type' => 'string'], 'destination' => ['type' => 'string'],
+					'purpose' => ['type' => 'string', 'description' => 'Povinné u služební jízdy'],
+					'type' => ['type' => 'string', 'enum' => array_keys(TripFacade::Types), 'default' => TripFacade::TypeBusiness],
+					'odometer_start' => ['type' => 'integer'], 'odometer_end' => ['type' => 'integer'],
+					'distance' => ['type' => 'integer', 'minimum' => 1], 'note' => ['type' => 'string'],
+				], 'required' => ['vehicle_id', 'origin', 'destination']], true,
+				fn(array $a, McpContext $c): array => $this->createTrip($a, $c)),
 		];
 
 		$result = [];
@@ -587,6 +614,79 @@ final class AccountingTools
 	}
 
 
+	/**
+	 * @param array<string, mixed> $a
+	 * @return array<string, mixed>
+	 */
+	private function listVehicles(array $a, McpContext $c): array
+	{
+		$company = $this->company($a, $c);
+		$items = [];
+		foreach ($this->vehicleFacade->findByCompany((int) $company['id'], (bool) ($a['archived'] ?? false)) as $vehicle) {
+			$items[] = self::vehicle($vehicle) + ['odometer' => $this->tripFacade->nextOdometer($vehicle)];
+		}
+		return ['items' => $items];
+	}
+
+
+	/**
+	 * @param array<string, mixed> $a
+	 * @return array<string, mixed>
+	 */
+	private function listTrips(array $a, McpContext $c): array
+	{
+		$company = $this->company($a, $c);
+		$companyId = (int) $company['id'];
+		$vehicleId = null;
+		if (isset($a['vehicle_id'])) {
+			$vehicleId = (int) ($this->vehicleFacade->get($companyId, (int) $a['vehicle_id']) ?? throw new ToolException('Vozidlo nenalezeno.'))['id'];
+		}
+		$year = isset($a['year']) ? (int) $a['year'] : (int) date('Y');
+		$page = $this->page($this->tripFacade->find($companyId, $vehicleId, $year), $a, fn(ActiveRow $r): array => self::trip($r));
+		$page['summary'] = array_map(fn(TripSummary $s): array => [
+			'vehicle_id' => $s->vehicleId, 'vehicle' => $s->label, 'trips' => $s->tripCount,
+			'business_km' => $s->businessKm, 'private_km' => $s->privateKm, 'business_share_percent' => $s->businessShare(),
+			'compensation' => $s->privateVehicle ? [
+				'basic' => $s->basicCompensation(), 'fuel' => $s->fuelCompensation(), 'total' => $s->compensation(),
+				'rate_per_km' => $s->ratePerKm, 'fuel_price' => $s->fuelPrice,
+			] : null,
+		], $this->tripFacade->summary($companyId, $year, $vehicleId));
+		return $page;
+	}
+
+
+	/**
+	 * @param array<string, mixed> $a
+	 * @return array<string, mixed>
+	 */
+	private function createTrip(array $a, McpContext $c): array
+	{
+		$vehicle = $this->row('vehicles', $a['vehicle_id'] ?? null, $c);
+		$companyId = (int) $vehicle['company_id'];
+		$start = isset($a['odometer_start']) ? (int) $a['odometer_start'] : $this->tripFacade->nextOdometer($vehicle);
+		$end = isset($a['odometer_end']) ? (int) $a['odometer_end'] : (isset($a['distance']) ? $start + (int) $a['distance'] : null)
+			?? throw new ToolException('Zadejte odometer_end nebo distance.');
+		$driver = self::string($a, 'driver') ?: (string) $vehicle['default_driver'];
+		try {
+			$id = $this->tripFacade->save($companyId, null, [
+				'vehicle_id' => (int) $vehicle['id'],
+				'trip_date' => self::date($a, 'trip_date') ?? new \DateTimeImmutable('today'),
+				'driver' => $driver,
+				'origin' => self::string($a, 'origin'),
+				'destination' => self::string($a, 'destination'),
+				'purpose' => self::string($a, 'purpose'),
+				'type' => self::string($a, 'type') ?: TripFacade::TypeBusiness,
+				'odometer_start' => $start,
+				'odometer_end' => $end,
+				'note' => self::string($a, 'note'),
+			]);
+		} catch (VehicleException $e) {
+			throw new ToolException($e->getMessage());
+		}
+		return self::trip($this->tripFacade->get($companyId, $id) ?? throw new ToolException('Jízda se neuložila.'));
+	}
+
+
 	// ---- helpers ----
 
 	/** @param array<string, mixed> $a */
@@ -619,6 +719,7 @@ final class AccountingTools
 	/**
 	 * @param Selection<ActiveRow> $selection
 	 * @param array<string, mixed> $a
+	 * @param callable(ActiveRow): array<string, mixed> $map
 	 * @return array<string, mixed>
 	 */
 	private function page(Selection $selection, array $a, callable $map): array
@@ -676,6 +777,30 @@ final class AccountingTools
 	private static function dateOut(mixed $value): ?string
 	{
 		return $value instanceof \DateTimeInterface ? $value->format('Y-m-d') : null;
+	}
+
+
+	/** @return array<string, mixed> */
+	private static function vehicle(ActiveRow $r): array
+	{
+		return [
+			'id' => (int) $r['id'], 'company_id' => (int) $r['company_id'], 'name' => $r['name'], 'registration' => $r['registration'],
+			'vin' => $r['vin'], 'ownership' => $r['ownership'], 'fuel' => $r['fuel'],
+			'consumption' => $r['consumption'] === null ? null : (float) $r['consumption'],
+			'default_driver' => $r['default_driver'], 'archived' => $r['archived_at'] !== null,
+		];
+	}
+
+
+	/** @return array<string, mixed> */
+	private static function trip(ActiveRow $r): array
+	{
+		return [
+			'id' => (int) $r['id'], 'vehicle_id' => (int) $r['vehicle_id'], 'trip_date' => self::dateOut($r['trip_date']),
+			'driver' => $r['driver'], 'origin' => $r['origin'], 'destination' => $r['destination'], 'purpose' => $r['purpose'],
+			'type' => $r['type'], 'odometer_start' => (int) $r['odometer_start'], 'odometer_end' => (int) $r['odometer_end'],
+			'distance' => (int) $r['distance'], 'note' => $r['note'],
+		];
 	}
 
 

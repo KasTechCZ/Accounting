@@ -1,0 +1,60 @@
+{* Shared trip form (add + edit); JS: www/js/trip-form.js *}
+{define tripForm}
+<form n:name=tripForm class="items-form">
+	<ul class="errors" n:ifcontent>
+		<li n:foreach="$form->getOwnErrors() as $error">{$error}</li>
+	</ul>
+
+	<div class="form-card">
+		<div class="grid">
+			{foreach [vehicle_id, trip_date, driver] as $name}
+				<div class="field">
+					{label $name /}
+					{input $name}
+					<span class="error" n:ifcontent>{inputError $name}</span>
+				</div>
+			{/foreach}
+			<div class="field field-wide radio-inline">
+				{label type /}
+				{input type}
+			</div>
+			{foreach [origin, destination] as $name}
+				<div class="field">
+					{label $name /}
+					{input $name}
+					<span class="error" n:ifcontent>{inputError $name}</span>
+				</div>
+			{/foreach}
+			<div class="field field-wide">
+				{label purpose /}
+				{input purpose}
+				<span class="error" n:ifcontent>{inputError purpose}</span>
+			</div>
+		</div>
+	</div>
+
+	<div class="form-card">
+		<h2>Tachometr</h2>
+		<div class="grid">
+			{foreach [odometer_start, odometer_end, distance] as $name}
+				<div class="field">
+					{label $name /}
+					{input $name}
+					<small class="description" n:if="$name === distance">Vyplňte konečný stav, nebo ujeté km – druhé se dopočítá.</small>
+					<span class="error" n:ifcontent>{inputError $name}</span>
+				</div>
+			{/foreach}
+			<div class="field field-wide">
+				{label note /}
+				{input note}
+			</div>
+		</div>
+	</div>
+
+	<div class="form-actions">
+		{input send class: button}
+		{input sendAndNext class: button-secondary}
+	</div>
+</form>
+<script src="{$basePath}/js/trip-form.js" defer></script>
+{/define}

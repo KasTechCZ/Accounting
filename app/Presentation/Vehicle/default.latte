@@ -1,0 +1,53 @@
+{block content}
+<p class="breadcrumb"><a n:href="Trip:">Kniha jízd</a></p>
+<div class="page-header">
+	<h1 n:block=title>Vozidla</h1>
+	<a n:href="add" class="button">Zaregistrovat vozidlo</a>
+</div>
+
+<div class="toolbar">
+	<nav class="tabs">
+		<a n:href="this archived: false" n:class="!$archived ? active">Používaná</a>
+		<a n:href="this archived: true" n:class="$archived ? active">Vyřazená</a>
+	</nav>
+</div>
+
+{if count($vehicles)}
+	<div class="table-wrap">
+		<table class="list">
+			<thead>
+				<tr>
+					<th>Vozidlo</th>
+					<th>SPZ</th>
+					<th>Vlastnictví</th>
+					<th>Palivo</th>
+					<th class="num">Tachometr</th>
+					<th></th>
+				</tr>
+			</thead>
+			<tbody>
+				<tr n:foreach="$vehicles as $vehicle">
+					<td><a n:href="edit $vehicle->id, archived: null">{$vehicle->name}</a></td>
+					<td>{$vehicle->registration}</td>
+					<td>{$ownerships[$vehicle->ownership] ?? $vehicle->ownership}</td>
+					<td>{$fuels[$vehicle->fuel] ?? $vehicle->fuel}{if $vehicle->consumption}, {$vehicle->consumption|number:1, ',', ' '} / 100 km{/if}</td>
+					<td class="num">{$tripFacade->nextOdometer($vehicle)|number:0, ',', ' '} km</td>
+					<td class="actions">
+						{if $archived}
+							<a n:href="archive! $vehicle->id, archive: false">Obnovit</a>
+						{else}
+							<a n:href="Trip:add vehicleId: $vehicle->id">Zapsat jízdu</a>
+						{/if}
+					</td>
+				</tr>
+			</tbody>
+		</table>
+	</div>
+{elseif $archived}
+	<div class="empty"><p>Žádná vyřazená vozidla.</p></div>
+{else}
+	<div class="empty">
+		<p>Společnost {$company->name} zatím nemá žádná vozidla.</p>
+		<a n:href="add" class="button">Zaregistrovat první vozidlo</a>
+	</div>
+{/if}

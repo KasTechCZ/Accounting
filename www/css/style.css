@@ -124,6 +124,7 @@ table.list td.actions { text-align: right; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1rem; }
 .card { display: flex; flex-direction: column; gap: .25rem; padding: 1rem 1.25rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); text-decoration: none; color: var(--muted); }
 .card strong { color: var(--text); }
+.cards-wide { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
 .card:hover { border-color: var(--primary); }
 
 .empty { padding: 2.5rem 1rem; text-align: center; background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius); color: var(--muted); }
@@ -154,6 +155,7 @@ input[type=tel], input[type=url] {
 	color: var(--text);
 }
 label:has(input[type=checkbox]) { display: inline-flex; align-items: center; gap: .4rem; margin-top: 1.9rem; }
+label:has(input[type=radio]) { display: inline-flex; align-items: center; gap: .4rem; margin-right: 1.25rem; font-weight: normal; }
 
 /* Company switcher (header) */
 .switcher { position: relative; }
