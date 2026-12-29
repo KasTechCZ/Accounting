@@ -74,6 +74,8 @@ final class FtpClient
 		curl_reset($this->curl); // keeps the open connection
 		curl_setopt_array($this->curl, $options + [
 			CURLOPT_URL => $url,
+			CURLOPT_DEFAULT_PROTOCOL => 'ftp', // URL without a scheme ("host/dir") would otherwise be HTTP
+			CURLOPT_PROTOCOLS_STR => 'ftp,ftps',
 			CURLOPT_USERPWD => $this->user . ':' . $this->password,
 			CURLOPT_RETURNTRANSFER => true,
 			CURLOPT_CONNECTTIMEOUT => 20,
