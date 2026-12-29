@@ -3,3 +3,4 @@ parameters:
 	paths:
 		- app
 		- bin
+		- www/backup.php
