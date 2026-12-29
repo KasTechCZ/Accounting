@@ -46,6 +46,10 @@ jobs:
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
           MIGRATION_TOKEN: ${{ secrets.MIGRATION_TOKEN }}
           BACKUP_TOKEN: ${{ secrets.BACKUP_TOKEN }}   # optional: enables /backup.php for the hosting cron
+          BACKUP_FTP_URL: ${{ secrets.BACKUP_FTP_URL }}   # optional: off-site copy, ftp://host/dir
+          BACKUP_FTP_USER: ${{ secrets.BACKUP_FTP_USER }}
+          BACKUP_FTP_PASSWORD: ${{ secrets.BACKUP_FTP_PASSWORD }}
+          BACKUP_FTP_TLS: ${{ vars.BACKUP_FTP_TLS || 'true' }}   # variable: false = plain FTP
         run: |
           if [ -n "$BACKUP_TOKEN" ] && [ ${#BACKUP_TOKEN} -lt 32 ]; then
             echo "::error::Secret BACKUP_TOKEN is shorter than 32 characters."
@@ -67,7 +71,12 @@ jobs:
               . "\tmigration:\n"
               . "\t\ttoken: " . $q("MIGRATION_TOKEN") . "\n"
               . "\tbackup:\n"
-              . "\t\ttoken: " . $q("BACKUP_TOKEN") . "\n");
+              . "\t\ttoken: " . $q("BACKUP_TOKEN") . "\n"
+              . "\t\tftp:\n"
+              . "\t\t\turl: " . $q("BACKUP_FTP_URL") . "\n"
+              . "\t\t\tuser: " . $q("BACKUP_FTP_USER") . "\n"
+              . "\t\t\tpassword: " . $q("BACKUP_FTP_PASSWORD") . "\n"
+              . "\t\t\ttls: " . (getenv("BACKUP_FTP_TLS") === "false" ? "false" : "true") . "\n");
           '
 
       - name: Upload via FTP
