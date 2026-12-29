@@ -3,6 +3,8 @@ services:
 	- App\Model\Company\CurrentCompany
 	- App\Model\Audit\AuditActor
 	- App\Model\Audit\AuditLog
+	- App\Model\Backup\DatabaseBackup(dir: %appDir%/../storage/backups, keepDays: %backup.keepDays%)
+	- App\Model\Backup\BackupToken(token: %backup.token%)
 	- App\Model\Expense\ExpenseAttachments(dir: %appDir%/../storage/expenses)
 	- App\Model\Expense\Extraction\ExpenseExtractor
 	- App\Model\Common\AresClient

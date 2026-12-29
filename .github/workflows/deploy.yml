@@ -45,7 +45,12 @@ jobs:
           DB_USERNAME: ${{ secrets.DB_USERNAME }}
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
           MIGRATION_TOKEN: ${{ secrets.MIGRATION_TOKEN }}
+          BACKUP_TOKEN: ${{ secrets.BACKUP_TOKEN }}   # optional: enables /backup.php for the hosting cron
         run: |
+          if [ -n "$BACKUP_TOKEN" ] && [ ${#BACKUP_TOKEN} -lt 32 ]; then
+            echo "::error::Secret BACKUP_TOKEN is shorter than 32 characters."
+            exit 1
+          fi
           if [ ${#MIGRATION_TOKEN} -lt 32 ]; then
             echo "::error::Secret MIGRATION_TOKEN is missing or shorter than 32 characters."
             exit 1
@@ -60,7 +65,9 @@ jobs:
               . "\t\tuser: " . $q("DB_USERNAME") . "\n"
               . "\t\tpassword: " . $q("DB_PASSWORD") . "\n"
               . "\tmigration:\n"
-              . "\t\ttoken: " . $q("MIGRATION_TOKEN") . "\n");
+              . "\t\ttoken: " . $q("MIGRATION_TOKEN") . "\n"
+              . "\tbackup:\n"
+              . "\t\ttoken: " . $q("BACKUP_TOKEN") . "\n");
           '
 
       - name: Upload via FTP
@@ -79,6 +86,7 @@ jobs:
             log/*.log
             log/*.html
             storage/expenses/**
+            storage/backups/**
 
       - name: Clear Nette cache (temp/cache)
         env:
