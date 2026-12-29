@@ -1,8 +1,9 @@
 <?php declare(strict_types=1);
 
-// Daily DB backup for the hosting cron: /backup.php?token=… (once a day, ?force=1 always), or CLI.
+// Daily backup for the hosting cron: /backup.php?token=… (?force=1 = new dump), or CLI [--force].
 
 use App\Model\Backup\DatabaseBackup;
+use App\Model\Backup\OffsiteBackup;
 
 require is_file(__DIR__ . '/vendor/autoload.php') ? __DIR__ . '/vendor/autoload.php' : __DIR__ . '/../vendor/autoload.php';
 
@@ -37,21 +38,30 @@ if (!$cli) {
 set_time_limit(600);
 
 $backup = $container->getByType(DatabaseBackup::class);
+$offsite = $container->getByType(OffsiteBackup::class);
+$report = [];
 try {
 	$today = $backup->findToday();
 	if ($today !== null && !$force) {
-		$finish(200, 'SKIP: today\'s backup exists: ' . basename($today));
+		$report[] = 'SKIP: today\'s dump exists: ' . basename($today);
+	} else {
+		$file = $backup->create();
+		$report[] = sprintf(
+			'OK: %s (%s kB), deleted old: %d',
+			basename($file),
+			number_format((int) filesize($file) / 1024, 1, '.', ''),
+			count($backup->prune()),
+		);
 	}
-	$file = $backup->create();
-	$deleted = $backup->prune();
+
+	// every run, so a failed upload is retried by the next cron call
+	if ($offsite->isEnabled()) {
+		$sync = $offsite->sync();
+		$report[] = sprintf('FTP: uploaded %d, files total %d', count($sync['uploaded']), $sync['total']);
+	}
 } catch (Throwable $e) {
 	Tracy\Debugger::log($e, Tracy\ILogger::EXCEPTION);
-	$finish(500, 'ERROR: ' . $e->getMessage());
+	$finish(500, implode("\n", [...$report, 'ERROR: ' . $e->getMessage()]));
 }
 
-$finish(200, sprintf(
-	'OK: %s (%s kB), deleted old: %d',
-	basename($file),
-	number_format((int) filesize($file) / 1024, 1, '.', ''),
-	count($deleted),
-));
+$finish(200, implode("\n", $report));

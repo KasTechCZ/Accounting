@@ -19,6 +19,12 @@ parameters:
 	backup:
 		token: ''
 		keepDays: 30
+		# Off-site copy of storage/ (dumps + attachments); empty url = disabled, e.g. ftp://host/zalohy/ucto
+		ftp:
+			url: ''
+			user: ''
+			password: ''
+			tls: true
 
 	# Allows public registration on the sign-up page
 	registration:

@@ -5,6 +5,8 @@ services:
 	- App\Model\Audit\AuditLog
 	- App\Model\Backup\DatabaseBackup(dir: %appDir%/../storage/backups, keepDays: %backup.keepDays%)
 	- App\Model\Backup\BackupToken(token: %backup.token%)
+	- App\Model\Backup\FtpClient(url: %backup.ftp.url%, user: %backup.ftp.user%, password: %backup.ftp.password%, tls: %backup.ftp.tls%)
+	- App\Model\Backup\OffsiteBackup(storageDir: %appDir%/../storage)
 	- App\Model\Expense\ExpenseAttachments(dir: %appDir%/../storage/expenses)
 	- App\Model\Expense\Extraction\ExpenseExtractor
 	- App\Model\Common\AresClient
